@@ -1,0 +1,29 @@
+name: Verify Guadalupe JSON retry recovery
+on:
+  push:
+    branches: [codex/guadalupe-json-retry]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: node --import tsx/esm --test tests/guadalupeApi.test.ts tests/santaBarbaraCities.test.ts
+      - name: Read current official Guadalupe inventory
+        run: |
+          node --import tsx/esm --input-type=module <<'JS'
+          import {scrapeGuadalupeMeetings} from './lib/sources/guadalupe.ts';
+          import {getJurisdictionBySlug} from './lib/config/jurisdictions.ts';
+          const r=await scrapeGuadalupeMeetings({jurisdiction:getJurisdictionBySlug('guadalupe'),monthsBack:1,downloadDocuments:false,log:console.log});
+          console.log(JSON.stringify({meetings:r.meetings.length,documents:r.meetings.reduce((n,m)=>n+m.documents.length,0)}));
+          if(!r.meetings.length)throw new Error('No official meeting inventory');
+          JS

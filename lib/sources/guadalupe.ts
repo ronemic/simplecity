@@ -7,6 +7,7 @@ import { getJurisdictionDocumentsDir } from "@/lib/scraper/downloadDocuments";
 import { visitAgendaPdfPages } from "@/lib/scraper/agendaAttachments";
 import { filterMeetingsToWindow, getMeetingWindow } from "@/lib/utils/meetingWindow";
 import { parseMeetingDate } from "@/lib/utils/date";
+import { retryInitialNavigation } from "@/lib/scraper/navigation";
 
 /**
  * The City of Guadalupe publishes council records as WordPress "lsvrdocument"
@@ -471,7 +472,41 @@ async function fetchWithRetry(url: string, timeoutMs: number) {
   throw new Error(`Guadalupe official source failed: ${url}`, { cause: failure });
 }
 
-async function fetchDocumentPosts(afterIso: string) {
+export async function fetchGuadalupeDocumentPage(url: string, options: {
+  fetchImpl?: typeof fetch;
+  log?: (message: string) => void;
+  retryDelayMs?: number;
+} = {}) {
+  return retryInitialNavigation(async () => {
+    const response = await (options.fetchImpl || fetch)(url, {
+      signal: AbortSignal.timeout(30_000),
+      cache: "no-store",
+      headers: {
+        Accept: "application/json",
+        "User-Agent": "Mozilla/5.0 SimpleCity civic agenda scraper"
+      }
+    });
+    if (!response.ok) {
+      await response.body?.cancel();
+      throw new Error(`Guadalupe document API returned HTTP ${response.status}: ${url}`);
+    }
+    let batch: unknown;
+    try {
+      batch = await response.json();
+    } catch (error) {
+      throw new Error(`Guadalupe document API returned invalid JSON (HTTP ${response.status}, Content-Type: ${response.headers.get("content-type") || "missing"}): ${url}`, { cause: error });
+    }
+    if (!Array.isArray(batch)) {
+      throw new Error(`Guadalupe document API returned an unexpected payload; expected a document array: ${url}`);
+    }
+    return {
+      posts: batch as GuadalupeDocumentPost[],
+      totalPages: Number(response.headers.get("x-wp-totalpages") || "1")
+    };
+  }, { label: "Guadalupe document API", log: options.log, retryDelayMs: options.retryDelayMs });
+}
+
+async function fetchDocumentPosts(afterIso: string, log: (message: string) => void) {
   const posts: GuadalupeDocumentPost[] = [];
   for (let page = 1; page <= 20; page += 1) {
     const url = new URL("https://cityofguadalupe.org/wp-json/wp/v2/lsvrdocument");
@@ -480,11 +515,10 @@ async function fetchDocumentPosts(afterIso: string) {
     url.searchParams.set("per_page", "100");
     url.searchParams.set("page", String(page));
     url.searchParams.set("_fields", "id,date,link,title,categories,meta_box");
-    const response = await fetchWithRetry(url.toString(), 30_000);
-    const batch = await response.json() as GuadalupeDocumentPost[];
-    if (!Array.isArray(batch)) throw new Error("Guadalupe document API returned an unexpected payload.");
+    // Parsing belongs inside the retry: the official API occasionally returns
+    // an HTML page with HTTP 200, which otherwise bypasses HTTP-only retries.
+    const { posts: batch, totalPages } = await fetchGuadalupeDocumentPage(url.toString(), { log });
     posts.push(...batch);
-    const totalPages = Number(response.headers.get("x-wp-totalpages") || "1");
     if (page >= totalPages || batch.length === 0) break;
   }
   return posts;
@@ -511,7 +545,7 @@ export async function scrapeGuadalupeMeetings(options: ScrapePortalOptions & { j
   const window = getMeetingWindow(options);
   // Posts go up a few days before a meeting and minutes weeks after it.
   const after = new Date(window.start - 21 * 24 * 60 * 60 * 1000).toISOString().slice(0, 19);
-  const posts = await fetchDocumentPosts(after);
+  const posts = await fetchDocumentPosts(after, log);
   const meetings = filterMeetingsToWindow(buildGuadalupeMeetings(posts, source), options);
   const selected = typeof options.limit === "number" ? meetings.slice(0, options.limit) : meetings;
   log(`Guadalupe official document library yielded ${posts.length} post(s) and ${selected.length} council meeting(s) in the window.`);
