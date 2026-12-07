@@ -1523,15 +1523,26 @@ function formatLegistarApiDate(value: string) {
   return `${Number(match[2])}/${Number(match[3])}/${match[1]}`;
 }
 
-async function fetchLegistarApiJson<T>(url: string): Promise<T> {
-  const response = await fetch(url, {
-    headers: { "User-Agent": "SimpleCity civic agenda scraper" },
-    signal: AbortSignal.timeout(30_000)
-  });
-  if (!response.ok) {
-    throw new Error(`Legistar API ${response.status} for ${url}`);
-  }
-  return (await response.json()) as T;
+export async function fetchLegistarApiJson<T>(url: string, options: {
+  fetchImpl?: typeof fetch;
+  log?: (message: string) => void;
+  retryDelayMs?: number;
+} = {}): Promise<T> {
+  return retryInitialNavigation(async () => {
+    const response = await (options.fetchImpl || fetch)(url, {
+      headers: { Accept: "application/json", "User-Agent": "SimpleCity civic agenda scraper" },
+      signal: AbortSignal.timeout(30_000)
+    });
+    if (!response.ok) {
+      await response.body?.cancel();
+      throw new Error(`Legistar API ${response.status} for ${url}`);
+    }
+    try {
+      return (await response.json()) as T;
+    } catch (error) {
+      throw new Error(`Legistar API returned invalid JSON for ${url}`, { cause: error });
+    }
+  }, { label: "Legistar API", log: options.log, retryDelayMs: options.retryDelayMs });
 }
 
 function legistarApiItemSourceUrl(
@@ -1642,7 +1653,7 @@ export async function scrapeLegistarApiMeetings(
   eventsUrl.searchParams.set("$top", "1000");
 
   log(`Fetching ${jurisdiction.name} meetings from the official Legistar API.`);
-  let events = await fetchLegistarApiJson<LegistarApiEvent[]>(eventsUrl.toString());
+  let events = await fetchLegistarApiJson<LegistarApiEvent[]>(eventsUrl.toString(), { log });
   if (jurisdiction.slug === "goleta") {
     // The Spanish council agenda is a translation of the same city meeting.
     events = events.filter((event) => !/^Agenda del Concejo Municipal$/i.test(event.EventBodyName.trim()));
@@ -1657,7 +1668,7 @@ export async function scrapeLegistarApiMeetings(
       `https://webapi.legistar.com/v1/${client}/events/${event.EventId}/eventitems`
     );
     itemsUrl.searchParams.set("$top", "1000");
-    const apiItems = await fetchLegistarApiJson<LegistarApiEventItem[]>(itemsUrl.toString());
+    const apiItems = await fetchLegistarApiJson<LegistarApiEventItem[]>(itemsUrl.toString(), { log });
     // The scaffolding vocabulary is drawn from Santa Barbara's agenda template, so
     // it stays scoped to that jurisdiction rather than applying to any future
     // Legistar API client that happens to reuse one of these headings for content.

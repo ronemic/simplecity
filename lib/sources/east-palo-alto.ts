@@ -32,6 +32,41 @@ function normalized(value = "") {
   return cleanText(value).toLowerCase();
 }
 
+export function eastPaloAltoViewerPdfUrl(value: string): string | null {
+  try {
+    const viewer = new URL(value);
+    if (viewer.protocol !== "https:" || viewer.hostname !== "docs.google.com" || viewer.pathname !== "/gview") return null;
+    const pdf = new URL(viewer.searchParams.get("url") || "");
+    if (pdf.protocol !== "https:" ||
+      !["granicus_production_attachments.s3.amazonaws.com", "d3n9y02raazwpg.cloudfront.net"].includes(pdf.hostname) ||
+      !/^\/cityofepa\/.+\.pdf$/i.test(pdf.pathname)) return null;
+    return pdf.toString();
+  } catch {
+    return null;
+  }
+}
+
+export function createEastPaloAltoDocumentFetch(fetchImpl: typeof fetch = fetch): typeof fetch {
+  return async (input, init) => {
+    const response = await fetchImpl(input, init);
+    const source = new URL(input instanceof Request ? input.url : String(input));
+    const location = response.headers.get("location");
+    if (source.protocol !== "https:" || source.hostname !== "cityofepa.granicus.com" ||
+      source.pathname !== "/AgendaViewer.php" || ![301, 302, 303, 307, 308].includes(response.status) || !location) return response;
+    const viewer = new URL(location, source);
+    if (viewer.hostname !== "docs.google.com" || viewer.pathname !== "/gview") return response;
+    await response.body?.cancel();
+    const pdf = eastPaloAltoViewerPdfUrl(viewer.toString());
+    if (!pdf) throw new Error("East Palo Alto agenda viewer did not identify an official city PDF.");
+    // Granicus redirects agendas to Google's viewer. Download the exact
+    // official PDF it embeds, rather than storing the viewer's loading screen.
+    const headers = new Headers(response.headers);
+    headers.set("location", pdf);
+    headers.delete("content-length");
+    return new Response(null, { status: response.status, headers });
+  };
+}
+
 export function classifyEastPaloAltoLink(
   label = "",
   columnName = "",
@@ -576,7 +611,8 @@ export async function scrapeEastPaloAltoMeetings(options: ScrapeEastPaloAltoOpti
           Connection: "close"
         },
         downloadAttempts: 5,
-        retryDelayMs: 1_000
+        retryDelayMs: 1_000,
+        fetchImpl: createEastPaloAltoDocumentFetch()
       });
       log(`East Palo Alto document downloads complete: ${result.downloaded} downloaded, ${result.failed} failed.`);
     }

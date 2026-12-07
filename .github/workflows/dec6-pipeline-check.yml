@@ -1,0 +1,24 @@
+name: Verify EPA agenda downloads and Legistar retry recovery
+on:
+  push:
+    branches: [codex/dec6-pipeline-recovery]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - uses: ./.github/actions/setup-playwright
+      - name: Verify regression tests
+        run: node --import tsx/esm --test tests/eastPaloAlto.test.ts tests/eastPaloAltoDocumentFetch.test.ts tests/legistarApiRetry.test.ts tests/legistarPortal.test.ts tests/santaBarbaraCountyIntegration.test.ts tests/pipelineCoverage.test.ts
+      - name: Run affected EPA meeting without stored text
+        run: npm run pipeline:east-palo-alto -- --body='Name, Rent Stabilization Board' --months-back=1 --no-persist --no-summarize --no-agenda-attachments --max-runtime-minutes=5 --require-results-coverage
