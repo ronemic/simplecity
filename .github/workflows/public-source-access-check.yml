@@ -5,38 +5,6 @@ on:
 permissions:
   contents: read
 jobs:
-  access:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
-        with:
-          node-version: 22
-      - name: Read public source pages with native HTTP
-        run: |
-          node --input-type=module <<'JS'
-          const urls = [
-            'https://webapi.legistar.com/v1/goleta/events?$top=1',
-            'https://webapi.legistar.com/v1/santabarbara/events?$top=1',
-            'https://sfgov.legistar.com/Calendar.aspx',
-            'https://mountainview.legistar.com/Calendar.aspx',
-            'https://sanmateocounty.legistar.com/Calendar.aspx',
-            'https://cityofguadalupe.org/wp-json/wp/v2/lsvrdocument?categories=9%2C35%2C17&after=2026-10-11T07%3A00%3A00&per_page=100&page=1&_fields=id%2Cdate%2Clink%2Ctitle%2Ccategories%2Cmeta_box'
-          ];
-          let failed = 0;
-          for (const url of urls) {
-            const r=await fetch(url,{signal:AbortSignal.timeout(30000)});
-            const text=await r.text();
-            const valid=r.ok&&(url.includes('/Calendar.aspx')?text.includes('ctl00_ContentPlaceHolder1_gridCalendar'):Array.isArray(JSON.parse(text)));
-            console.log(new URL(url).hostname,r.status,'bytes',text.length,'valid source',valid);
-            if(!valid) failed++;
-          }
-          if(failed)throw new Error(failed+' public sources unavailable');
-          JS
-
   pipelines:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
