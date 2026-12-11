@@ -28,7 +28,9 @@ async function responseBody(response: Response, maxBytes: number) {
  * Load public Legistar pages and their scripts through Node's HTTP client while
  * retaining browser URLs, cookies and form submissions. Chromium's connection
  * and the former custom user-agent receive access-denied pages from the edge;
- * native HTTP can read the same public content. Other hosts stay in Chromium.
+ * native HTTP can read the same public content. Keep a browser-compatible
+ * user-agent because ASP.NET otherwise emits markup that breaks its own widgets.
+ * Other hosts stay in Chromium.
  */
 export async function installLegistarHttpTransport(context: BrowserContext, options: {
   fetchImpl?: typeof fetch;
@@ -44,8 +46,11 @@ export async function installLegistarHttpTransport(context: BrowserContext, opti
     }
     try {
       const headers = new Headers(await request.allHeaders());
-      // Let the HTTP client supply its own transport headers and user-agent.
-      for (const name of ["host", "connection", "content-length", "accept-encoding", "user-agent"]) headers.delete(name);
+      const userAgent = headers.get("user-agent");
+      if (userAgent) headers.set("user-agent", userAgent.replace(/HeadlessChrome/g, "Chrome"));
+      // Let the HTTP client supply transport headers; browser client hints would
+      // contradict the normalized user-agent and trigger another access denial.
+      for (const name of ["host", "connection", "content-length", "accept-encoding"]) headers.delete(name);
       for (const name of [...headers.keys()]) {
         if (name.startsWith("sec-ch-ua")) headers.delete(name);
       }

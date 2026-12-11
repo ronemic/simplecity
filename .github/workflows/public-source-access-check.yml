@@ -68,4 +68,4 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: access-validation-${{ matrix.jurisdiction }}
-          path: data/scraped/${{ matrix.jurisdiction }}/pipeline-result.json
+          path: scraped-primegov/${{ matrix.jurisdiction }}/pipeline-result.json

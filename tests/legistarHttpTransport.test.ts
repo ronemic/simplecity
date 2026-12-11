@@ -17,7 +17,7 @@ async function harness(options: Parameters<typeof installLegistarHttpTransport>[
         method: () => method,
         postDataBuffer: () => body,
         allHeaders: async () => ({
-          "user-agent": "HeadlessChrome", "sec-ch-ua": '"HeadlessChrome"', "sec-ch-ua-platform": '"Linux"',
+          "user-agent": "Mozilla/5.0 HeadlessChrome/148.0.0.0", "sec-ch-ua": '"HeadlessChrome"', "sec-ch-ua-platform": '"Linux"',
           host: "sfgov.legistar.com", "accept-encoding": "gzip", "content-length": "99",
           cookie: "ASP.NET_SessionId=session", referer: url, "content-type": "application/x-www-form-urlencoded"
         })
@@ -35,7 +35,8 @@ test("native HTTP preserves calendar form submissions, cookies and redirects", a
   const run = await harness({ fetchImpl: async (url, init) => {
     assert.equal(url, "https://sfgov.legistar.com/Calendar.aspx");
     const headers = new Headers(init?.headers);
-    for (const name of ["user-agent", "sec-ch-ua", "sec-ch-ua-platform", "host", "content-length", "accept-encoding"]) {
+    assert.equal(headers.get("user-agent"), "Mozilla/5.0 Chrome/148.0.0.0");
+    for (const name of ["sec-ch-ua", "sec-ch-ua-platform", "host", "content-length", "accept-encoding"]) {
       assert.equal(headers.has(name), false, name);
     }
     assert.equal(headers.get("cookie"), "ASP.NET_SessionId=session");
