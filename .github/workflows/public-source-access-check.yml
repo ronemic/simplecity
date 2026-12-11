@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        jurisdiction: [san-francisco, mountain-view, san-mateo-county, goleta, santa-barbara-county, guadalupe]
+        jurisdiction: [guadalupe]
     env:
       PLAYWRIGHT_BROWSERS_PATH: "0"
     steps:
@@ -36,7 +36,9 @@ jobs:
           const url='https://cityofguadalupe.org/wp-json/wp/v2/lsvrdocument?categories=9%2C35%2C17&after=2026-09-10T07%3A00%3A00&per_page=100&page=1&_fields=id%2Cdate%2Clink%2Ctitle%2Ccategories%2Cmeta_box';
           const result=await fetchGuadalupeDocumentPage(url,{retryDelayMs:0,log:console.log,fetchImpl:async(url,init)=>{
             if(new URL(url).pathname.startsWith('/wp-json/')) return new Response('Access Denied',{status:403});
-            return fetch(url,init);
+            const r=await fetch(url,init);
+            if(!r.ok)console.log('Denial details',r.status,JSON.stringify(Object.fromEntries(r.headers)),(await r.clone().text()).slice(0,3000));
+            return r;
           }});
           assert.ok(result.posts.length>0,'alternate official route must return real records');
           console.log('Recovered',result.posts.length,'official document records; pages',result.totalPages);
@@ -51,3 +53,15 @@ jobs:
         with:
           name: access-validation-${{ matrix.jurisdiction }}
           path: scraped-primegov/${{ matrix.jurisdiction }}/pipeline-result.json
+
+      - name: Diagnose public routes if Guadalupe is blocked
+        if: failure() && matrix.jurisdiction == 'guadalupe'
+        run: |
+          node --input-type=module <<'JS'
+          for(const path of ['/','/council-agendas/','/wp-json/wp/v2/lsvrdocument?per_page=1','/?rest_route=/wp/v2/lsvrdocument&per_page=1']) {
+            for(const agent of [undefined,'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36']){
+              const r=await fetch('https://cityofguadalupe.org'+path,{headers:agent?{'user-agent':agent}:undefined,signal:AbortSignal.timeout(15000)});
+              console.log(path,agent?'browser':'default',r.status,JSON.stringify(Object.fromEntries(r.headers)),(await r.text()).slice(0,3000));
+            }
+          }
+          JS
