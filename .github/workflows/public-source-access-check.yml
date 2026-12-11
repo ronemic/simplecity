@@ -8,6 +8,10 @@ jobs:
   guadalupe:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        sample: [1, 2, 3, 4, 5, 6]
     steps:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
@@ -19,7 +23,7 @@ jobs:
           for (const route of ['/wp-json/wp/v2/lsvrdocument?','/?rest_route=/wp/v2/lsvrdocument&','/index.php?rest_route=/wp/v2/lsvrdocument&']) {
             for(const agent of [undefined,'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36']){
               const r=await fetch(base+route+params,{headers:{Accept:'application/json',...(agent?{'user-agent':agent}:{})},cache:'no-store',signal:AbortSignal.timeout(30000)});
-              const t=await r.text(); console.log(route,agent?'browser':'default',r.status,t.length,t.slice(0,500));
+              const t=await r.text(); console.log(route,agent?'browser':'default',r.status,t.length,JSON.stringify(Object.fromEntries(r.headers)),t.slice(0,2000));
             }
           }
           JS
