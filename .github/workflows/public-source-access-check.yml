@@ -12,6 +12,7 @@ jobs:
       fail-fast: false
       matrix:
         jurisdiction: [guadalupe]
+        sample: [1, 2, 3, 4]
     env:
       PLAYWRIGHT_BROWSERS_PATH: "0"
     steps:
@@ -25,6 +26,23 @@ jobs:
       - run: npm ci
       - uses: ./.github/actions/setup-playwright
         if: matrix.jurisdiction == 'san-francisco' || matrix.jurisdiction == 'mountain-view' || matrix.jurisdiction == 'san-mateo-county'
+      - name: Compare HTTP clients for public inventory access
+        run: |
+          python3 -m venv /tmp/guadalupe-tls
+          /tmp/guadalupe-tls/bin/python -m pip install curl_cffi==0.13.0
+          node --import tsx/esm --input-type=module <<'JS'
+          import './lib/sources/guadalupe.ts';
+          import {execFileSync} from 'node:child_process';
+          const query='categories=9%2C35%2C17&after=2026-09-10T07%3A00%3A00&per_page=100&page=1&_fields=id%2Cdate%2Clink%2Ctitle%2Ccategories%2Cmeta_box';
+          for(const path of ['/wp-json/wp/v2/lsvrdocument?'+query,'/?'+query+'&rest_route=%2Fwp%2Fv2%2Flsvrdocument']){
+            const url='https://cityofguadalupe.org'+path;
+            const r=await fetch(url,{headers:{Accept:'application/json'},cache:'no-store',signal:AbortSignal.timeout(15000)});
+            const text=await r.text();
+            console.log('Native HTTP',url,r.status,JSON.stringify(Object.fromEntries(r.headers)),text.slice(0,3000));
+            const python="from curl_cffi import requests; import sys; r=requests.get(sys.argv[1],impersonate='chrome',timeout=30); print('Browser TLS',r.status_code,dict(r.headers),r.text[:3000])";
+            console.log(execFileSync('/tmp/guadalupe-tls/bin/python',['-c',python,url],{encoding:'utf8',timeout:35000}));
+          }
+          JS
       - name: Verify transport and coverage regressions
         run: node --import tsx/esm --test tests/legistarHttpTransport.test.ts tests/legistarApiRetry.test.ts tests/guadalupeApi.test.ts tests/pipelineCoverage.test.ts
       - name: Verify equivalent official inventory after a simulated rewrite-path denial
