@@ -8,6 +8,7 @@ import { visitAgendaPdfPages } from "@/lib/scraper/agendaAttachments";
 import { filterMeetingsToWindow, getMeetingWindow } from "@/lib/utils/meetingWindow";
 import { parseMeetingDate } from "@/lib/utils/date";
 import { retryInitialNavigation } from "@/lib/scraper/navigation";
+import { createGuadalupeFetch } from "@/lib/scraper/guadalupeFetch";
 
 /**
  * The City of Guadalupe publishes council records as WordPress "lsvrdocument"
@@ -454,14 +455,17 @@ export function enrichGuadalupeMeetings(meetings: PrimeGovMeeting[], log: (messa
   return count;
 }
 
-async function fetchWithRetry(url: string, timeoutMs: number) {
+async function fetchWithRetry(url: string, timeoutMs: number, fetchImpl: typeof fetch) {
   let failure: unknown;
   for (let attempt = 0; attempt < 3; attempt += 1) {
     try {
-      const response = await fetch(url, {
+      const response = await fetchImpl(url, {
         signal: AbortSignal.timeout(timeoutMs)
       });
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      if (!response.ok) {
+        await response.body?.cancel();
+        throw new Error(`HTTP ${response.status}`);
+      }
       return response;
     } catch (error) {
       failure = error;
@@ -521,7 +525,7 @@ export async function fetchGuadalupeDocumentPage(url: string, options: {
   }
 }
 
-async function fetchDocumentPosts(afterIso: string, log: (message: string) => void) {
+async function fetchDocumentPosts(afterIso: string, log: (message: string) => void, fetchImpl: typeof fetch) {
   const posts: GuadalupeDocumentPost[] = [];
   for (let page = 1; page <= 20; page += 1) {
     const url = new URL("https://cityofguadalupe.org/wp-json/wp/v2/lsvrdocument");
@@ -532,18 +536,21 @@ async function fetchDocumentPosts(afterIso: string, log: (message: string) => vo
     url.searchParams.set("_fields", "id,date,link,title,categories,meta_box");
     // Parsing belongs inside the retry: the official API occasionally returns
     // an HTML page with HTTP 200, which otherwise bypasses HTTP-only retries.
-    const { posts: batch, totalPages } = await fetchGuadalupeDocumentPage(url.toString(), { log });
+    const { posts: batch, totalPages } = await fetchGuadalupeDocumentPage(url.toString(), { log, fetchImpl });
     posts.push(...batch);
     if (page >= totalPages || batch.length === 0) break;
   }
   return posts;
 }
 
-async function downloadPdf(document: PrimeGovDocument, target: string) {
+async function downloadPdf(document: PrimeGovDocument, target: string, fetchImpl: typeof fetch) {
   if (!isOfficialUrl(document.url)) throw new Error(`Refusing non-official Guadalupe URL ${document.url}`);
-  const response = await fetchWithRetry(document.url, 120_000);
+  const response = await fetchWithRetry(document.url, 120_000, fetchImpl);
   const declared = Number(response.headers.get("content-length") || "0");
-  if (declared > MAX_PDF_BYTES) throw new Error(`Guadalupe document is too large (${declared} bytes).`);
+  if (declared > MAX_PDF_BYTES) {
+    await response.body?.cancel();
+    throw new Error(`Guadalupe document is too large (${declared} bytes).`);
+  }
   const bytes = Buffer.from(await response.arrayBuffer());
   if (bytes.length > MAX_PDF_BYTES || bytes.subarray(0, 5).toString("latin1") !== "%PDF-") {
     throw new Error("Guadalupe document was not a usable PDF.");
@@ -556,63 +563,68 @@ async function downloadPdf(document: PrimeGovDocument, target: string) {
 
 export async function scrapeGuadalupeMeetings(options: ScrapePortalOptions & { jurisdiction: JurisdictionConfig }): Promise<ScrapePortalResult> {
   const log = options.log || (() => undefined);
-  const source = options.portalUrl || options.jurisdiction.sourceUrl;
-  const window = getMeetingWindow(options);
-  // Posts go up a few days before a meeting and minutes weeks after it.
-  const after = new Date(window.start - 21 * 24 * 60 * 60 * 1000).toISOString().slice(0, 19);
-  const posts = await fetchDocumentPosts(after, log);
-  const meetings = filterMeetingsToWindow(buildGuadalupeMeetings(posts, source), options);
-  const selected = typeof options.limit === "number" ? meetings.slice(0, options.limit) : meetings;
-  log(`Guadalupe official document library yielded ${posts.length} post(s) and ${selected.length} council meeting(s) in the window.`);
-  if (selected.length === 0) throw new Error("Guadalupe scraper found zero council meetings in the configured window.");
+  const client = createGuadalupeFetch({ headful: options.headful, log });
+  try {
+    const source = options.portalUrl || options.jurisdiction.sourceUrl;
+    const window = getMeetingWindow(options);
+    // Posts go up a few days before a meeting and minutes weeks after it.
+    const after = new Date(window.start - 21 * 24 * 60 * 60 * 1000).toISOString().slice(0, 19);
+    const posts = await fetchDocumentPosts(after, log, client.fetch);
+    const meetings = filterMeetingsToWindow(buildGuadalupeMeetings(posts, source), options);
+    const selected = typeof options.limit === "number" ? meetings.slice(0, options.limit) : meetings;
+    log(`Guadalupe official document library yielded ${posts.length} post(s) and ${selected.length} council meeting(s) in the window.`);
+    if (selected.length === 0) throw new Error("Guadalupe scraper found zero council meetings in the configured window.");
 
-  const documentDir = options.documentOutputDir || getJurisdictionDocumentsDir("guadalupe");
-  const download = async (meeting: PrimeGovMeeting, document: PrimeGovDocument) => {
-    if (!/\.pdf(?:$|\?)/i.test(document.url)) return;
-    const name = path.basename(new URL(document.url).pathname).replace(/[^\w.-]+/g, "-");
-    const target = path.join(documentDir, `${meeting.externalId}-${name}`);
-    try {
-      await downloadPdf(document, target);
-      document.localPath = target;
-    } catch (error) {
-      document.downloadError = error instanceof Error ? error.message : String(error);
-      log(`Guadalupe document download failed for ${document.url}: ${document.downloadError}`);
-    }
-  };
-  if (options.downloadDocuments !== false) {
-    let attachmentCount = 0;
-    for (const meeting of selected) {
-      for (const document of [...meeting.documents]) {
-        if (options.shouldStop?.()) break;
-        await download(meeting, document);
-      }
-      const agenda = meeting.documents.find((document) => document.type === "Agenda" && document.localPath);
-      if (!agenda?.localPath || options.shouldStop?.()) continue;
-      const linkUrls: string[] = [];
+    const documentDir = options.documentOutputDir || getJurisdictionDocumentsDir("guadalupe");
+    const download = async (meeting: PrimeGovMeeting, document: PrimeGovDocument) => {
+      if (!/\.pdf(?:$|\?)/i.test(document.url)) return;
+      const name = path.basename(new URL(document.url).pathname).replace(/[^\w.-]+/g, "-");
+      const target = path.join(documentDir, `${meeting.externalId}-${name}`);
       try {
-        await visitAgendaPdfPages(agenda.localPath, (page) => {
-          for (const link of page.links) if (link.url) linkUrls.push(link.url);
-        });
+        await downloadPdf(document, target, client.fetch);
+        document.localPath = target;
       } catch (error) {
-        log(`Guadalupe agenda links could not be read for ${meeting.dateText}: ${error instanceof Error ? error.message : error}`);
+        document.downloadError = error instanceof Error ? error.message : String(error);
+        log(`Guadalupe document download failed for ${document.url}: ${document.downloadError}`);
       }
-      const known = new Set(meeting.documents.map((document) => document.url));
-      for (const attachment of guadalupeItemAttachmentDocuments(linkUrls, agenda.url)) {
-        if (known.has(attachment.url) || options.shouldStop?.()) continue;
-        meeting.documents.push(attachment);
-        await download(meeting, attachment);
-        attachmentCount += 1;
+    };
+    if (options.downloadDocuments !== false) {
+      let attachmentCount = 0;
+      for (const meeting of selected) {
+        for (const document of [...meeting.documents]) {
+          if (options.shouldStop?.()) break;
+          await download(meeting, document);
+        }
+        const agenda = meeting.documents.find((document) => document.type === "Agenda" && document.localPath);
+        if (!agenda?.localPath || options.shouldStop?.()) continue;
+        const linkUrls: string[] = [];
+        try {
+          await visitAgendaPdfPages(agenda.localPath, (page) => {
+            for (const link of page.links) if (link.url) linkUrls.push(link.url);
+          });
+        } catch (error) {
+          log(`Guadalupe agenda links could not be read for ${meeting.dateText}: ${error instanceof Error ? error.message : error}`);
+        }
+        const known = new Set(meeting.documents.map((document) => document.url));
+        for (const attachment of guadalupeItemAttachmentDocuments(linkUrls, agenda.url)) {
+          if (known.has(attachment.url) || options.shouldStop?.()) continue;
+          meeting.documents.push(attachment);
+          await download(meeting, attachment);
+          attachmentCount += 1;
+        }
       }
+      log(`Guadalupe agenda links yielded ${attachmentCount} item staff report(s).`);
     }
-    log(`Guadalupe agenda links yielded ${attachmentCount} item staff report(s).`);
+    const upcoming = selected.filter((meeting) => meeting.status === "Upcoming").length;
+    return {
+      source,
+      scrapedAt: new Date().toISOString(),
+      totalMeetingCount: selected.length,
+      currentAndUpcomingCount: upcoming,
+      archivedCount: selected.length - upcoming,
+      meetings: selected
+    };
+  } finally {
+    await client.close();
   }
-  const upcoming = selected.filter((meeting) => meeting.status === "Upcoming").length;
-  return {
-    source,
-    scrapedAt: new Date().toISOString(),
-    totalMeetingCount: selected.length,
-    currentAndUpcomingCount: upcoming,
-    archivedCount: selected.length - upcoming,
-    meetings: selected
-  };
 }

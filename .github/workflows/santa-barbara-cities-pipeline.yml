@@ -59,8 +59,8 @@ jobs:
         timeout-minutes: 8
         continue-on-error: true
       - name: Set up Playwright
-        # eSCRIBE (Santa Maria), CivicClerk (Carpinteria) and PrimeGov (Solvang) scrape with Chromium.
-        if: contains(fromJSON('["santa-maria", "carpinteria", "solvang"]'), matrix.city)
+        # Guadalupe also needs a browser when Imunify360 challenges a runner IP.
+        if: contains(fromJSON('["santa-maria", "carpinteria", "solvang", "guadalupe"]'), matrix.city)
         uses: ./.github/actions/setup-playwright
       - name: Install official-site browser TLS fetcher
         if: contains(fromJSON('["lompoc", "santa-maria"]'), matrix.city)
@@ -73,5 +73,8 @@ jobs:
         if: matrix.city == 'santa-maria'
         run: xvfb-run -a npm run pipeline:santa-maria -- --headful --months-back=$([ "$(date -u +%u)" = "1" ] && echo 3 || echo 1) --max-runtime-minutes=$([ "$(date -u +%u)" = "1" ] && echo 100 || echo 75) --require-results-coverage
       - name: Run city pipeline
-        if: matrix.city != 'santa-maria'
+        if: matrix.city != 'santa-maria' && matrix.city != 'guadalupe'
         run: npm run pipeline:${{ matrix.city }} -- --months-back=$([ "$(date -u +%u)" = "1" ] && echo 3 || echo 1) --max-runtime-minutes=$([ "$(date -u +%u)" = "1" ] && echo 100 || echo 75) --require-results-coverage
+      - name: Run Guadalupe pipeline with full Chromium for bot-challenge recovery
+        if: matrix.city == 'guadalupe'
+        run: xvfb-run -a npm run pipeline:guadalupe -- --headful --months-back=$([ "$(date -u +%u)" = "1" ] && echo 3 || echo 1) --max-runtime-minutes=$([ "$(date -u +%u)" = "1" ] && echo 100 || echo 75) --require-results-coverage

@@ -1,17 +1,27 @@
-name: Verify Guadalupe browser session access
+name: Verify public pipeline source access
 on:
   push:
     branches: [codex/legistar-access-recovery]
 permissions:
   contents: read
 jobs:
-  browser:
+  pipelines:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 15
     strategy:
       fail-fast: false
+      max-parallel: 6
       matrix:
-        sample: [1, 2, 3, 4]
+        include:
+          - {jurisdiction: san-francisco, sample: 1}
+          - {jurisdiction: mountain-view, sample: 1}
+          - {jurisdiction: san-mateo-county, sample: 1}
+          - {jurisdiction: goleta, sample: 1}
+          - {jurisdiction: santa-barbara-county, sample: 1}
+          - {jurisdiction: guadalupe, sample: 1}
+          - {jurisdiction: guadalupe, sample: 2}
+          - {jurisdiction: guadalupe, sample: 3}
+          - {jurisdiction: guadalupe, sample: 4}
     env:
       PLAYWRIGHT_BROWSERS_PATH: "0"
     steps:
@@ -24,23 +34,39 @@ jobs:
           cache: npm
       - run: npm ci
       - uses: ./.github/actions/setup-playwright
-      - name: Read official inventory in a normal browser session
+        if: matrix.jurisdiction == 'san-francisco' || matrix.jurisdiction == 'mountain-view' || matrix.jurisdiction == 'san-mateo-county' || matrix.jurisdiction == 'guadalupe'
+      - name: Verify transport and coverage regressions
+        run: node --import tsx/esm --test tests/legistarHttpTransport.test.ts tests/legistarApiRetry.test.ts tests/guadalupeApi.test.ts tests/guadalupeFetch.test.ts tests/pipelineCoverage.test.ts
+      - name: Verify real browser inventory and PDF recovery after a native HTTP denial
+        if: matrix.jurisdiction == 'guadalupe'
         run: |
-          xvfb-run -a node --input-type=module <<'JS'
-          import {chromium} from 'playwright';
+          xvfb-run -a node --import tsx/esm --input-type=module <<'JS'
           import assert from 'node:assert/strict';
+          import {createGuadalupeFetch} from './lib/scraper/guadalupeFetch.ts';
           const url='https://cityofguadalupe.org/wp-json/wp/v2/lsvrdocument?categories=9%2C35%2C17&after=2026-09-10T07%3A00%3A00&per_page=100&page=1&_fields=id%2Cdate%2Clink%2Ctitle%2Ccategories%2Cmeta_box';
-          const r=await fetch(url);const text=await r.text(); console.log('Native inventory',r.status,text.slice(0,150));
-          const b=await chromium.launch({headless:false});
-          const c=await b.newContext();const p=await c.newPage();
-          try {
-            await p.goto('https://cityofguadalupe.org/',{waitUntil:'domcontentloaded',timeout:45000});
-            console.log('Initial browser title',await p.title());
-            await p.waitForFunction(()=>/Guadalupe/i.test(document.title),null,{timeout:60000});
-            console.log('Ready browser title',await p.title());
-            const result=await p.evaluate(async url=>{const r=await fetch(url,{credentials:'same-origin'});return {status:r.status,contentType:r.headers.get('content-type'),text:await r.text()};},url);
-            console.log('Browser inventory',result.status,result.contentType,result.text.slice(0,200));
-            assert.equal(result.status,200);const posts=JSON.parse(result.text);assert.ok(Array.isArray(posts)&&posts.length>0);
-            console.log('Read',posts.length,'official records');
-          } finally {await b.close();}
+          const native=await fetch(url);const text=await native.text();console.log('Native HTTP',native.status,text.slice(0,150));
+          const client=createGuadalupeFetch({headful:true,log:console.log,fetchImpl:async()=>new Response('Access denied by Imunify360 bot-protection',{status:403})});
+          try{
+            const response=await client.fetch(url,{headers:{Accept:'application/json'}});
+            assert.equal(response.status,200);const posts=await response.json();assert.ok(Array.isArray(posts)&&posts.length>0);
+            const pdf=posts.flatMap(p=>p.meta_box?.city_file_upload||[]).find(p=>p.url?.endsWith('.pdf')).url;
+            const document=await client.fetch(pdf);const bytes=Buffer.from(await document.arrayBuffer());
+            assert.equal(document.status,200);assert.equal(bytes.subarray(0,5).toString(),'%PDF-');
+            console.log('Browser recovered',posts.length,'official records and PDF bytes',bytes.length);
+          }finally{await client.close();}
           JS
+      - name: Scrape and extract official documents without database or LLM writes
+        env:
+          JURISDICTION: ${{ matrix.jurisdiction }}
+        run: |
+          if [ "$JURISDICTION" = "guadalupe" ]; then
+            xvfb-run -a node --import tsx/esm scripts/run-pipeline.ts --jurisdiction="$JURISDICTION" --headful --no-persist --no-summarize --months-back=2 --limit=5 --max-runtime-minutes=7 --require-results-coverage
+          else
+            node --import tsx/esm scripts/run-pipeline.ts --jurisdiction="$JURISDICTION" --no-persist --no-summarize --months-back=2 --limit=5 --max-runtime-minutes=7 --require-results-coverage
+          fi
+      - name: Upload validation result
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: access-validation-${{ matrix.jurisdiction }}-${{ matrix.sample }}
+          path: scraped-primegov/${{ matrix.jurisdiction }}/pipeline-result.json

@@ -87,3 +87,22 @@ test("both official routes refusing access stays a failure", async () => {
   }), /Both official Guadalupe document API routes failed:.*HTTP 403/);
   assert.equal(attempts, 8);
 });
+
+test("alternate-route recovery is restricted to the official HTTPS document API", async () => {
+  for (const target of [
+    "https://cityofguadalupe.org.example.com/wp-json/wp/v2/lsvrdocument",
+    "http://cityofguadalupe.org/wp-json/wp/v2/lsvrdocument",
+    "https://cityofguadalupe.org/some-other-resource"
+  ]) {
+    let attempts = 0;
+    await assert.rejects(fetchGuadalupeDocumentPage(target, {
+      retryDelayMs: 0,
+      fetchImpl: async (requested) => {
+        attempts++;
+        assert.equal(requested, target);
+        return new Response("Unavailable", { status: 503 });
+      }
+    }), /HTTP 503/);
+    assert.equal(attempts, 4);
+  }
+});
