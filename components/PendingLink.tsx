@@ -38,6 +38,9 @@ type PendingLinkProps = {
   pendingLabel?: string;
   mode?: "inline" | "overlay";
   contentClassName?: string;
+  // Leave unset for Next's default: dynamic pages prefetch only down to their
+  // loading.tsx. `true` renders the whole page on the server for every link
+  // that scrolls into view, which floods the server with renders.
   prefetch?: boolean;
 } & Omit<AnchorHTMLAttributes<HTMLAnchorElement>, "href" | "children" | "className" | "onClick">;
 
@@ -48,7 +51,7 @@ export function PendingLink({
   pendingLabel,
   mode = "inline",
   contentClassName,
-  prefetch = true,
+  prefetch,
   tabIndex,
   ...rest
 }: PendingLinkProps) {
