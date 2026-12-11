@@ -459,8 +459,7 @@ async function fetchWithRetry(url: string, timeoutMs: number) {
   for (let attempt = 0; attempt < 3; attempt += 1) {
     try {
       const response = await fetch(url, {
-        signal: AbortSignal.timeout(timeoutMs),
-        headers: { "User-Agent": "Mozilla/5.0 SimpleCity civic agenda scraper" }
+        signal: AbortSignal.timeout(timeoutMs)
       });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       return response;
@@ -481,10 +480,7 @@ export async function fetchGuadalupeDocumentPage(url: string, options: {
     const response = await (options.fetchImpl || fetch)(url, {
       signal: AbortSignal.timeout(30_000),
       cache: "no-store",
-      headers: {
-        Accept: "application/json",
-        "User-Agent": "Mozilla/5.0 SimpleCity civic agenda scraper"
-      }
+      headers: { Accept: "application/json" }
     });
     if (!response.ok) {
       await response.body?.cancel();

@@ -14,6 +14,7 @@ test("retries an HTTP 200 HTML response before accepting the official document i
     fetchImpl: async (target, init) => {
       assert.equal(target, url);
       assert.equal(new Headers(init?.headers).get("accept"), "application/json");
+      assert.equal(new Headers(init?.headers).has("user-agent"), false);
       assert.equal(init?.cache, "no-store");
       attempts += 1;
       return attempts === 1
