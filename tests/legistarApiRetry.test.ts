@@ -4,6 +4,15 @@ import { fetchLegistarApiJson } from "@/lib/sources/legistar";
 
 const url = "https://webapi.legistar.com/v1/goleta/events";
 
+test("Legistar API uses the HTTP client's default user-agent", async () => {
+  await fetchLegistarApiJson(url, { fetchImpl: async (_url, init) => {
+    const headers = new Headers(init?.headers);
+    assert.equal(headers.get("accept"), "application/json");
+    assert.equal(headers.has("user-agent"), false);
+    return new Response("[]");
+  } });
+});
+
 test("Legistar API recovers from connection errors, HTTP 500 and invalid JSON", async () => {
   let attempts = 0;
   const events = [{ EventId: 123 }];

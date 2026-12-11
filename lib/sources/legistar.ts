@@ -16,6 +16,7 @@ import {
   STREAM_DOWNLOAD_MAX_FILE_BYTES
 } from "@/lib/scraper/streamDownload";
 import { retryInitialNavigation } from "@/lib/scraper/navigation";
+import { installLegistarHttpTransport } from "@/lib/scraper/legistarHttpTransport";
 
 const DEFAULT_LEGISTAR_URL = "https://sanmateocounty.legistar.com/Calendar.aspx";
 export const LEGISTAR_MAX_OPTIONAL_DOCUMENT_BYTES = STREAM_DOWNLOAD_MAX_FILE_BYTES;
@@ -597,7 +598,6 @@ export async function downloadLegistarDocuments(
 
       try {
         const headers = {
-          "User-Agent": "Mozilla/5.0 SimpleCity civic agenda scraper",
           Referer: meeting.meetingDetailsUrl || meeting.sourceUrl || doc.url
         };
         const targetPath = path.join(docsDir, filename);
@@ -1548,7 +1548,8 @@ export async function fetchLegistarApiJson<T>(url: string, options: {
 } = {}): Promise<T> {
   return retryInitialNavigation(async () => {
     const response = await (options.fetchImpl || fetch)(url, {
-      headers: { Accept: "application/json", "User-Agent": "SimpleCity civic agenda scraper" },
+      // The edge rejects our former custom scraper user-agent; use native HTTP defaults.
+      headers: { Accept: "application/json" },
       signal: AbortSignal.timeout(30_000)
     });
     if (!response.ok) {
@@ -1620,7 +1621,6 @@ async function downloadLegistarApiDocuments(
         { shouldStop: options.shouldStop },
         {
           headers: {
-            "User-Agent": "Mozilla/5.0 SimpleCity civic agenda scraper",
             Referer: meeting.meetingDetailsUrl || meeting.sourceUrl || doc.url
           },
           budget,
@@ -1822,12 +1822,13 @@ export async function scrapeLegistarMeetings(
   });
 
   const context = await browser.newContext({
-    userAgent: "Mozilla/5.0 SimpleCity Legistar scraper",
     viewport: {
       width: 1600,
       height: 1200
     }
   });
+
+  await installLegistarHttpTransport(context, { log });
 
   const page = await context.newPage();
 
