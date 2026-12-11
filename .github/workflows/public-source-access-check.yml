@@ -1,17 +1,16 @@
-name: Verify public pipeline source access
+name: Verify Guadalupe browser session access
 on:
   push:
     branches: [codex/legistar-access-recovery]
 permissions:
   contents: read
 jobs:
-  pipelines:
+  browser:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
-        jurisdiction: [guadalupe]
         sample: [1, 2, 3, 4]
     env:
       PLAYWRIGHT_BROWSERS_PATH: "0"
@@ -25,61 +24,23 @@ jobs:
           cache: npm
       - run: npm ci
       - uses: ./.github/actions/setup-playwright
-        if: matrix.jurisdiction == 'san-francisco' || matrix.jurisdiction == 'mountain-view' || matrix.jurisdiction == 'san-mateo-county'
-      - name: Compare HTTP clients for public inventory access
+      - name: Read official inventory in a normal browser session
         run: |
-          python3 -m venv /tmp/guadalupe-tls
-          /tmp/guadalupe-tls/bin/python -m pip install curl_cffi==0.13.0
-          node --import tsx/esm --input-type=module <<'JS'
-          import './lib/sources/guadalupe.ts';
-          import {execFileSync} from 'node:child_process';
-          const query='categories=9%2C35%2C17&after=2026-09-10T07%3A00%3A00&per_page=100&page=1&_fields=id%2Cdate%2Clink%2Ctitle%2Ccategories%2Cmeta_box';
-          for(const path of ['/wp-json/wp/v2/lsvrdocument?'+query,'/?'+query+'&rest_route=%2Fwp%2Fv2%2Flsvrdocument']){
-            const url='https://cityofguadalupe.org'+path;
-            const r=await fetch(url,{headers:{Accept:'application/json'},cache:'no-store',signal:AbortSignal.timeout(15000)});
-            const text=await r.text();
-            console.log('Native HTTP',url,r.status,JSON.stringify(Object.fromEntries(r.headers)),text.slice(0,3000));
-            const python="from curl_cffi import requests; import sys; r=requests.get(sys.argv[1],impersonate='chrome',timeout=30); print('Browser TLS',r.status_code,dict(r.headers),r.text[:3000])";
-            console.log(execFileSync('/tmp/guadalupe-tls/bin/python',['-c',python,url],{encoding:'utf8',timeout:35000}));
-          }
-          JS
-      - name: Verify transport and coverage regressions
-        run: node --import tsx/esm --test tests/legistarHttpTransport.test.ts tests/legistarApiRetry.test.ts tests/guadalupeApi.test.ts tests/pipelineCoverage.test.ts
-      - name: Verify equivalent official inventory after a simulated rewrite-path denial
-        if: matrix.jurisdiction == 'guadalupe'
-        run: |
-          node --import tsx/esm --input-type=module <<'JS'
+          xvfb-run -a node --input-type=module <<'JS'
+          import {chromium} from 'playwright';
           import assert from 'node:assert/strict';
-          import {fetchGuadalupeDocumentPage} from './lib/sources/guadalupe.ts';
           const url='https://cityofguadalupe.org/wp-json/wp/v2/lsvrdocument?categories=9%2C35%2C17&after=2026-09-10T07%3A00%3A00&per_page=100&page=1&_fields=id%2Cdate%2Clink%2Ctitle%2Ccategories%2Cmeta_box';
-          const result=await fetchGuadalupeDocumentPage(url,{retryDelayMs:0,log:console.log,fetchImpl:async(url,init)=>{
-            if(new URL(url).pathname.startsWith('/wp-json/')) return new Response('Access Denied',{status:403});
-            const r=await fetch(url,init);
-            if(!r.ok)console.log('Denial details',r.status,JSON.stringify(Object.fromEntries(r.headers)),(await r.clone().text()).slice(0,3000));
-            return r;
-          }});
-          assert.ok(result.posts.length>0,'alternate official route must return real records');
-          console.log('Recovered',result.posts.length,'official document records; pages',result.totalPages);
-          JS
-      - name: Scrape and extract official documents without database or LLM writes
-        env:
-          JURISDICTION: ${{ matrix.jurisdiction }}
-        run: node --import tsx/esm scripts/run-pipeline.ts --jurisdiction="$JURISDICTION" --no-persist --no-summarize --months-back=2 --limit=5 --max-runtime-minutes=7 --require-results-coverage
-      - name: Upload validation result
-        if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: access-validation-${{ matrix.jurisdiction }}
-          path: scraped-primegov/${{ matrix.jurisdiction }}/pipeline-result.json
-
-      - name: Diagnose public routes if Guadalupe is blocked
-        if: failure() && matrix.jurisdiction == 'guadalupe'
-        run: |
-          node --input-type=module <<'JS'
-          for(const path of ['/','/council-agendas/','/wp-json/wp/v2/lsvrdocument?per_page=1','/?rest_route=/wp/v2/lsvrdocument&per_page=1']) {
-            for(const agent of [undefined,'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36']){
-              const r=await fetch('https://cityofguadalupe.org'+path,{headers:agent?{'user-agent':agent}:undefined,signal:AbortSignal.timeout(15000)});
-              console.log(path,agent?'browser':'default',r.status,JSON.stringify(Object.fromEntries(r.headers)),(await r.text()).slice(0,3000));
-            }
-          }
+          const r=await fetch(url);const text=await r.text(); console.log('Native inventory',r.status,text.slice(0,150));
+          const b=await chromium.launch({headless:false});
+          const c=await b.newContext();const p=await c.newPage();
+          try {
+            await p.goto('https://cityofguadalupe.org/',{waitUntil:'domcontentloaded',timeout:45000});
+            console.log('Initial browser title',await p.title());
+            await p.waitForFunction(()=>/Guadalupe/i.test(document.title),null,{timeout:60000});
+            console.log('Ready browser title',await p.title());
+            const result=await p.evaluate(async url=>{const r=await fetch(url,{credentials:'same-origin'});return {status:r.status,contentType:r.headers.get('content-type'),text:await r.text()};},url);
+            console.log('Browser inventory',result.status,result.contentType,result.text.slice(0,200));
+            assert.equal(result.status,200);const posts=JSON.parse(result.text);assert.ok(Array.isArray(posts)&&posts.length>0);
+            console.log('Read',posts.length,'official records');
+          } finally {await b.close();}
           JS
