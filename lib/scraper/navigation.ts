@@ -15,6 +15,8 @@ export async function retryInitialNavigation<T>(
     label: string;
     log?: (message: string) => void;
     retryDelayMs?: number;
+    /** Return false for errors no retry can fix, such as a server refusing access. */
+    shouldRetry?: (error: unknown) => boolean;
   }
 ) {
   const baseDelayMs = Math.max(0, options.retryDelayMs ?? 1_000);
@@ -24,7 +26,7 @@ export async function retryInitialNavigation<T>(
     try {
       return await load();
     } catch (error) {
-      if (attempt >= maxAttempts) throw error;
+      if (attempt >= maxAttempts || options.shouldRetry?.(error) === false) throw error;
       const delayMs = baseDelayMs * RETRY_DELAY_MULTIPLIERS[attempt - 1];
       options.log?.(
         `${options.label} did not load (attempt ${attempt} of ${maxAttempts}); retrying in ${Math.round(delayMs / 1000)}s.`

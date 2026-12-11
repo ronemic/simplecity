@@ -1523,6 +1523,24 @@ function formatLegistarApiDate(value: string) {
   return `${Number(match[2])}/${Number(match[3])}/${match[1]}`;
 }
 
+/**
+ * Statuses where Legistar has answered and refused, so retrying only repeats
+ * the refusal. Since 2026-12-06 Legistar's edge returns 403 Access Denied to
+ * this scraper; four attempts spread over 40 seconds changed nothing.
+ */
+const NON_RETRYABLE_LEGISTAR_API_STATUSES = new Set([401, 403, 404]);
+
+export class LegistarApiHttpError extends Error {
+  constructor(readonly status: number, url: string) {
+    super(
+      status === 401 || status === 403
+        ? `Legistar API ${status} (access denied) for ${url}`
+        : `Legistar API ${status} for ${url}`
+    );
+    this.name = "LegistarApiHttpError";
+  }
+}
+
 export async function fetchLegistarApiJson<T>(url: string, options: {
   fetchImpl?: typeof fetch;
   log?: (message: string) => void;
@@ -1535,14 +1553,20 @@ export async function fetchLegistarApiJson<T>(url: string, options: {
     });
     if (!response.ok) {
       await response.body?.cancel();
-      throw new Error(`Legistar API ${response.status} for ${url}`);
+      throw new LegistarApiHttpError(response.status, url);
     }
     try {
       return (await response.json()) as T;
     } catch (error) {
       throw new Error(`Legistar API returned invalid JSON for ${url}`, { cause: error });
     }
-  }, { label: "Legistar API", log: options.log, retryDelayMs: options.retryDelayMs });
+  }, {
+    label: "Legistar API",
+    log: options.log,
+    retryDelayMs: options.retryDelayMs,
+    shouldRetry: (error) =>
+      !(error instanceof LegistarApiHttpError && NON_RETRYABLE_LEGISTAR_API_STATUSES.has(error.status))
+  });
 }
 
 function legistarApiItemSourceUrl(

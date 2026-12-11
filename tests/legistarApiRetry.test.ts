@@ -29,3 +29,27 @@ test("persistent Legistar outages stay failures after bounded retries", async ()
   }), /Legistar API 500/);
   assert.equal(attempts, 4);
 });
+
+test("Legistar access denials fail at once instead of retrying the refusal", async () => {
+  for (const status of [401, 403, 404]) {
+    let attempts = 0;
+    await assert.rejects(fetchLegistarApiJson(url, {
+      retryDelayMs: 0,
+      fetchImpl: async () => { attempts += 1; return new Response("Access Denied", { status }); }
+    }), new RegExp(`Legistar API ${status}`));
+    assert.equal(attempts, 1, `status ${status}`);
+  }
+});
+
+test("Legistar rate limiting is still retried", async () => {
+  let attempts = 0;
+  const result = await fetchLegistarApiJson(url, {
+    retryDelayMs: 0,
+    fetchImpl: async () => {
+      attempts += 1;
+      return attempts === 1 ? new Response("Slow down", { status: 429 }) : new Response("[]");
+    }
+  });
+  assert.deepEqual(result, []);
+  assert.equal(attempts, 2);
+});

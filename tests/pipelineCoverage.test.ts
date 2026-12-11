@@ -539,3 +539,16 @@ test("results coverage does not fail when official-source fallbacks preserved co
     []
   );
 });
+
+test("a whole source failing in a multi-source jurisdiction fails results coverage", () => {
+  const errors = [
+    "Santa Barbara Board of Supervisors source failed: Legistar API 403 (access denied) for https://webapi.legistar.com/v1/santabarbara/events",
+    "Image-only minutes PDF needs OCR"
+  ];
+  const coverageErrors = filterResultsCoverageErrors(errors, { persist: true, summarize: true });
+  assert.deepEqual(coverageErrors, [errors[0]]);
+  assert.equal(
+    formatResultsCoverageFailure(coverageErrors),
+    "Results coverage gate failed with 1 error(s): source 1."
+  );
+});

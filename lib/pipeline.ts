@@ -467,7 +467,7 @@ export function shouldSkipUnchangedSummary(
 }
 
 const RESULTS_COVERAGE_ERROR_PATTERN =
-  /Outcome coverage incomplete|Decision outcome reconciliation failed|Agenda ingestion incomplete|Minutes ingestion incomplete|Summary coverage incomplete|LLM failed for|Pipeline stopped early/i;
+  /Outcome coverage incomplete|Decision outcome reconciliation failed|Agenda ingestion incomplete|Minutes ingestion incomplete|Summary coverage incomplete|LLM failed for|Pipeline stopped early| source failed:/i;
 const MISSING_SUMMARY_PROVIDER_ERROR_PATTERN =
   /No LLM provider API key is configured; summaries were not generated/i;
 
@@ -491,6 +491,7 @@ export function formatResultsCoverageFailure(errors: string[]) {
     summarization: 0,
     deadline: 0,
     configuration: 0,
+    source: 0,
     other: 0
   };
 
@@ -505,6 +506,10 @@ export function formatResultsCoverageFailure(errors: string[]) {
       counts.deadline += 1;
     } else if (/No LLM provider API key is configured/i.test(error)) {
       counts.configuration += 1;
+    } else if (/ source failed:/i.test(error)) {
+      // A multi-source jurisdiction kept the sources that worked; a whole
+      // missing source must still fail the job rather than show green.
+      counts.source += 1;
     } else {
       counts.other += 1;
     }
