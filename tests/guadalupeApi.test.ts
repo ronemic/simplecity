@@ -42,7 +42,7 @@ test("retries transient HTTP failures and invalid payloads within the same bound
   assert.equal(attempts, 3);
 });
 
-test("reports persistent non-JSON responses after four attempts without inventing an empty inventory", async () => {
+test("reports persistent non-JSON responses after four attempts per official route without inventing an empty inventory", async () => {
   let attempts = 0;
   await assert.rejects(fetchGuadalupeDocumentPage(url, {
     retryDelayMs: 0,
@@ -51,5 +51,39 @@ test("reports persistent non-JSON responses after four attempts without inventin
       return new Response("<!DOCTYPE html><title>Maintenance</title>", { headers: { "content-type": "text/html" } });
     }
   }), /Guadalupe document API returned invalid JSON \(HTTP 200, Content-Type: text\/html\)/);
-  assert.equal(attempts, 4);
+  assert.equal(attempts, 8);
+});
+
+test("recovers an inaccessible rewrite route through the equivalent official API with all filters and pagination intact", async () => {
+  const target = `${url}&categories=9%2C35%2C17&after=2026-09-10T07%3A00%3A00&per_page=100&_fields=id%2Cdate%2Clink%2Ctitle%2Ccategories%2Cmeta_box`;
+  let primaryRequests = 0;
+  let alternateRequests = 0;
+  const result = await fetchGuadalupeDocumentPage(target, {
+    retryDelayMs: 0,
+    fetchImpl: async (requested) => {
+      const parsed = new URL(String(requested));
+      if (parsed.pathname.startsWith("/wp-json/")) {
+        primaryRequests++;
+        return new Response("Access Denied", { status: 403 });
+      }
+      alternateRequests++;
+      assert.equal(parsed.origin, "https://cityofguadalupe.org");
+      assert.equal(parsed.pathname, "/");
+      assert.equal(parsed.searchParams.get("rest_route"), "/wp/v2/lsvrdocument");
+      for (const [key, value] of new URL(target).searchParams) assert.equal(parsed.searchParams.get(key), value);
+      return new Response(JSON.stringify(posts), { headers: { "x-wp-totalpages": "3" } });
+    }
+  });
+  assert.deepEqual(result, { posts, totalPages: 3 });
+  assert.equal(primaryRequests, 4);
+  assert.equal(alternateRequests, 1);
+});
+
+test("both official routes refusing access stays a failure", async () => {
+  let attempts = 0;
+  await assert.rejects(fetchGuadalupeDocumentPage(url, {
+    retryDelayMs: 0,
+    fetchImpl: async () => { attempts++; return new Response("Access Denied", { status: 403 }); }
+  }), /Both official Guadalupe document API routes failed:.*HTTP 403/);
+  assert.equal(attempts, 8);
 });

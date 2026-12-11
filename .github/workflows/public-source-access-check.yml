@@ -1,29 +1,53 @@
-name: Diagnose Guadalupe public access
+name: Verify public pipeline source access
 on:
   push:
     branches: [codex/legistar-access-recovery]
 permissions:
   contents: read
 jobs:
-  guadalupe:
+  pipelines:
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        sample: [1, 2, 3, 4, 5, 6]
+        jurisdiction: [san-francisco, mountain-view, san-mateo-county, goleta, santa-barbara-county, guadalupe]
+    env:
+      PLAYWRIGHT_BROWSERS_PATH: "0"
     steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: 22
-      - run: |
-          node --input-type=module <<'JS'
-          const base='https://cityofguadalupe.org';
-          const params='categories=9%2C35%2C17&after=2026-09-10T07%3A00%3A00&per_page=100&page=1&_fields=id%2Cdate%2Clink%2Ctitle%2Ccategories%2Cmeta_box';
-          for (const route of ['/wp-json/wp/v2/lsvrdocument?','/?rest_route=/wp/v2/lsvrdocument&','/index.php?rest_route=/wp/v2/lsvrdocument&']) {
-            for(const agent of [undefined,'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36']){
-              const r=await fetch(base+route+params,{headers:{Accept:'application/json',...(agent?{'user-agent':agent}:{})},cache:'no-store',signal:AbortSignal.timeout(30000)});
-              const t=await r.text(); console.log(route,agent?'browser':'default',r.status,t.length,JSON.stringify(Object.fromEntries(r.headers)),t.slice(0,2000));
-            }
-          }
+          cache: npm
+      - run: npm ci
+      - uses: ./.github/actions/setup-playwright
+        if: matrix.jurisdiction == 'san-francisco' || matrix.jurisdiction == 'mountain-view' || matrix.jurisdiction == 'san-mateo-county'
+      - name: Verify transport and coverage regressions
+        run: node --import tsx/esm --test tests/legistarHttpTransport.test.ts tests/legistarApiRetry.test.ts tests/guadalupeApi.test.ts tests/pipelineCoverage.test.ts
+      - name: Verify equivalent official inventory after a simulated rewrite-path denial
+        if: matrix.jurisdiction == 'guadalupe'
+        run: |
+          node --import tsx/esm --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {fetchGuadalupeDocumentPage} from './lib/sources/guadalupe.ts';
+          const url='https://cityofguadalupe.org/wp-json/wp/v2/lsvrdocument?categories=9%2C35%2C17&after=2026-09-10T07%3A00%3A00&per_page=100&page=1&_fields=id%2Cdate%2Clink%2Ctitle%2Ccategories%2Cmeta_box';
+          const result=await fetchGuadalupeDocumentPage(url,{retryDelayMs:0,log:console.log,fetchImpl:async(url,init)=>{
+            if(new URL(url).pathname.startsWith('/wp-json/')) return new Response('Access Denied',{status:403});
+            return fetch(url,init);
+          }});
+          assert.ok(result.posts.length>0,'alternate official route must return real records');
+          console.log('Recovered',result.posts.length,'official document records; pages',result.totalPages);
           JS
+      - name: Scrape and extract official documents without database or LLM writes
+        env:
+          JURISDICTION: ${{ matrix.jurisdiction }}
+        run: node --import tsx/esm scripts/run-pipeline.ts --jurisdiction="$JURISDICTION" --no-persist --no-summarize --months-back=2 --limit=5 --max-runtime-minutes=7 --require-results-coverage
+      - name: Upload validation result
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: access-validation-${{ matrix.jurisdiction }}
+          path: scraped-primegov/${{ matrix.jurisdiction }}/pipeline-result.json
