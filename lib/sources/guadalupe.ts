@@ -476,8 +476,8 @@ export async function fetchGuadalupeDocumentPage(url: string, options: {
   log?: (message: string) => void;
   retryDelayMs?: number;
 } = {}) {
-  return retryInitialNavigation(async () => {
-    const response = await (options.fetchImpl || fetch)(url, {
+  const readPage = (target: string) => retryInitialNavigation(async () => {
+    const response = await (options.fetchImpl || fetch)(target, {
       signal: AbortSignal.timeout(30_000),
       cache: "no-store",
       // Keep the native client's user-agent; the former custom value received access denials.
@@ -485,22 +485,40 @@ export async function fetchGuadalupeDocumentPage(url: string, options: {
     });
     if (!response.ok) {
       await response.body?.cancel();
-      throw new Error(`Guadalupe document API returned HTTP ${response.status}: ${url}`);
+      throw new Error(`Guadalupe document API returned HTTP ${response.status}: ${target}`);
     }
     let batch: unknown;
     try {
       batch = await response.json();
     } catch (error) {
-      throw new Error(`Guadalupe document API returned invalid JSON (HTTP ${response.status}, Content-Type: ${response.headers.get("content-type") || "missing"}): ${url}`, { cause: error });
+      throw new Error(`Guadalupe document API returned invalid JSON (HTTP ${response.status}, Content-Type: ${response.headers.get("content-type") || "missing"}): ${target}`, { cause: error });
     }
     if (!Array.isArray(batch)) {
-      throw new Error(`Guadalupe document API returned an unexpected payload; expected a document array: ${url}`);
+      throw new Error(`Guadalupe document API returned an unexpected payload; expected a document array: ${target}`);
     }
     return {
       posts: batch as GuadalupeDocumentPost[],
       totalPages: Number(response.headers.get("x-wp-totalpages") || "1")
     };
   }, { label: "Guadalupe document API", log: options.log, retryDelayMs: options.retryDelayMs });
+
+  try {
+    return await readPage(url);
+  } catch (primaryError) {
+    const alternate = new URL(url);
+    if (!isOfficialUrl(url) || alternate.pathname !== "/wp-json/wp/v2/lsvrdocument") throw primaryError;
+    // WordPress exposes the same public inventory through its query route.
+    // Preserve every filter and pagination parameter when the rewrite path fails.
+    alternate.pathname = "/";
+    alternate.searchParams.set("rest_route", "/wp/v2/lsvrdocument");
+    options.log?.("Guadalupe document API rewrite route is unavailable; trying the equivalent official WordPress query route.");
+    try {
+      return await readPage(alternate.toString());
+    } catch (alternateError) {
+      throw new AggregateError([primaryError, alternateError],
+        `Both official Guadalupe document API routes failed: ${primaryError instanceof Error ? primaryError.message : primaryError}; ${alternateError instanceof Error ? alternateError.message : alternateError}`);
+    }
+  }
 }
 
 async function fetchDocumentPosts(afterIso: string, log: (message: string) => void) {
