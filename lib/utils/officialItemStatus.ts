@@ -77,3 +77,23 @@ export function cardStatusForOfficialItem(official: OfficialItemAction): CardSta
       return null;
   }
 }
+
+const CLOSED_SESSION_SECTION = /\bclosed session\b/i;
+// "Reconvene Open Session and Report Out Action Taken in Closed Session" and
+// "Public Comment on Closed Session Items" happen in public.
+const PUBLIC_SECTION = /\bopen session\b|\breport(?:s|ed|ing)?\s+out\b|\bpublic comments?\b/i;
+
+/** An item the body takes up in closed session, judged from its agenda section. */
+export function isClosedSessionAgendaItem(item: { itemType?: string | null }) {
+  const section = String(item.itemType || "");
+  return CLOSED_SESSION_SECTION.test(section) && !PUBLIC_SECTION.test(section);
+}
+
+/**
+ * The public never sees a closed-session vote: the body deliberates privately
+ * and reports any action afterward. A card must not promise residents an
+ * upcoming vote or a routine approval they could watch.
+ */
+export function closedSessionCardStatus(status: string): string {
+  return status === "Upcoming vote" || status === "Routine approval" ? "Under discussion" : status;
+}

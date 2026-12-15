@@ -12,7 +12,11 @@ import {
 } from "@/lib/scraper/agendaItemContext";
 import { uniqueSourceItemIds } from "@/lib/utils/sourceItemIdentity";
 import { categoryTagsForMeeting } from "@/lib/llm/topicPolicy";
-import { cardStatusForOfficialItem } from "@/lib/utils/officialItemStatus";
+import {
+  cardStatusForOfficialItem,
+  closedSessionCardStatus,
+  isClosedSessionAgendaItem
+} from "@/lib/utils/officialItemStatus";
 import { isStructuralAgendaHeading } from "@/lib/utils/agendaItemStructure";
 
 type SummaryResult = { summary: SimpleCitySummary; raw: unknown };
@@ -114,7 +118,8 @@ function fallbackStatus(meeting: LlmReadyMeeting, item: AgendaItem) {
   const actionText = [item.title, item.action, item.recommendedAction, item.rowText]
     .filter(Boolean)
     .join(" ");
-  return DECISION_ACTION.test(actionText) ? "Upcoming vote" : "Under discussion";
+  const status = DECISION_ACTION.test(actionText) ? "Upcoming vote" : "Under discussion";
+  return isClosedSessionAgendaItem(item) ? closedSessionCardStatus(status) : status;
 }
 
 function fallbackCard(

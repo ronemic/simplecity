@@ -34,7 +34,7 @@ import { meetingSourceHashComponents } from "@/lib/db/meetingSourceHash";
 import { reconcileMeetingRecords } from "@/lib/db/reconcileMeetings";
 import { reconcileDecisionOutcomesForMeeting } from "@/lib/db/upsertDecisionOutcomes";
 import { extractPdfTextForMeetings } from "@/lib/scraper/pdfText";
-import { ocrScannedMinutesForMeetings } from "@/lib/scraper/ocr";
+import { ocrScannedDocumentsForMeetings } from "@/lib/scraper/ocr";
 import {
   authoritativeAgendaItemSourceIds,
   isCancellationNoticeText,
@@ -927,11 +927,12 @@ async function runSimpleCityPipelineInternal(
     }
 
     if (!recordDeadline("minutes OCR")) {
-      const recovered = await ocrScannedMinutesForMeetings(scrapeResult.meetings, {
+      const recovered = await ocrScannedDocumentsForMeetings(scrapeResult.meetings, {
         log,
-        shouldStop: deadlineExceeded
+        shouldStop: deadlineExceeded,
+        includeAgendaItemAttachments: Boolean(jurisdiction.ocrAgendaAttachments)
       });
-      if (recovered > 0) log(`OCR recovered text for ${recovered} scanned minutes document(s).`);
+      if (recovered > 0) log(`OCR recovered text for ${recovered} scanned document(s).`);
     }
 
     for (const agendaError of agendaIngestionErrors(scrapeResult.meetings)) {

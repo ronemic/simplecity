@@ -999,7 +999,7 @@ export const LOCAL_MEASURES: LocalMeasure[] = [
       es: "Distrito de la Medida de Ingresos para el Transporte Público (Área de la Bahía)"
     },
     scope: "regional",
-    appearsIn: ["santa-clara-county", "mountain-view", "los-altos", "los-altos-hills", "los-altos-school-district"],
+    appearsIn: ["santa-clara-county", "mountain-view", "los-altos", "los-altos-hills", "los-altos-school-district", "mvla-school-district"],
     allAddresses: true,
     kind: "tax",
     threshold: "majority",
@@ -1148,7 +1148,7 @@ export const LOCAL_MEASURES: LocalMeasure[] = [
       es: "Distrito de Atención Médica El Camino"
     },
     scope: "special",
-    appearsIn: ["santa-clara-county", "mountain-view", "los-altos", "los-altos-hills", "los-altos-school-district"],
+    appearsIn: ["santa-clara-county", "mountain-view", "los-altos", "los-altos-hills", "los-altos-school-district", "mvla-school-district"],
     allAddresses: false,
     kind: "ordinance",
     threshold: "majority",

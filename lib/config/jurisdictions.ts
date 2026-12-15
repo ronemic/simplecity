@@ -84,6 +84,11 @@ export type JurisdictionConfig = {
   legistarClient?: string;
   officialSiteUrl?: string;
   meetingsUrl?: string;
+  /**
+   * OCR scanned agenda-item attachments as well as minutes. Changes the summary
+   * source of every meeting with a scanned attachment, so enable it per source.
+   */
+  ocrAgendaAttachments?: boolean;
   civicClerkUrl?: string;
   simbliUrl?: string;
   supabaseUrl?: string;
@@ -501,6 +506,8 @@ export function getJurisdictions(): JurisdictionConfig[] {
       timezone: "America/Los_Angeles",
       sourceUrl: process.env.MVLA_IC_BOARD_URL || "https://mvlapub.ic-board.com/",
       meetingsUrl: "https://mvla.net/board-meeting-agendas-recordings-an",
+      // MVLA attaches scanned warrant lists, election certificates and forms.
+      ocrAgendaAttachments: true,
       supabaseUrl: santaClara?.url,
       supabaseAnonKey: santaClara?.anonKey,
       supabaseServiceRoleKey: santaClara?.serviceRoleKey

@@ -116,7 +116,7 @@ test("local measures are complete, bilingual, and point at valid places", () => 
 
 const COVERED_PLACES: JurisdictionSlug[] = [
   "foster-city", "san-mateo-city", "menlo-park", "east-palo-alto", "redwood-city",
-  "mountain-view", "los-altos", "los-altos-hills", "los-altos-school-district"
+  "mountain-view", "los-altos", "los-altos-hills", "los-altos-school-district", "mvla-school-district"
 ];
 
 test("countywide measures list every covered place in their county", () => {

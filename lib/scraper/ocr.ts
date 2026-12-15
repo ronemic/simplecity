@@ -112,51 +112,97 @@ export async function ocrPdfText(localPath: string, maxPages = MAX_OCR_PAGES) {
   }
 }
 
+/** Scanned agenda attachments only need enough text for item context. */
+export const MAX_ATTACHMENT_OCR_PAGES = 10;
+
+export type ScannedDocumentOcrOptions = {
+  log?: (message: string) => void;
+  shouldStop?: () => boolean;
+  /**
+   * Also read scanned agenda-item attachments (staff reports, certificates,
+   * warrant lists). Off by default: attachment text feeds the summary source
+   * hash, so turning it on re-summarizes every meeting with a scanned
+   * attachment. Enable it per jurisdiction.
+   */
+  includeAgendaItemAttachments?: boolean;
+};
+
+function needsOcr(document: PrimeGovDocument) {
+  return (
+    document.isScanned &&
+    !document.downloadError &&
+    /\.pdf$/i.test(document.localPath || "") &&
+    !hasUsableOfficialDocumentText(document)
+  );
+}
+
+function isAgendaItemAttachment(document: PrimeGovDocument) {
+  return Boolean(document.isAgendaItemAttachment) || document.type === "Attachment";
+}
+
 /**
- * OCR downloaded minutes PDFs that have no usable text layer. Run this after
- * archived extractions are restored so each scan is read once, not every run.
+ * OCR downloaded PDFs that have no usable text layer: minutes always, and
+ * agenda-item attachments when asked. Run this after archived extractions are
+ * restored so each scan is read once, not every run.
  */
-export async function ocrScannedMinutesForMeetings(
-  meetings: { documents: PrimeGovDocument[] }[],
-  options: { log?: (message: string) => void; shouldStop?: () => boolean } = {}
+export async function ocrScannedDocumentsForMeetings(
+  meetings: { documents: PrimeGovDocument[]; items?: { attachments?: PrimeGovDocument[] | null }[] | null }[],
+  options: ScannedDocumentOcrOptions = {}
 ) {
   const log = options.log || (() => undefined);
-  const candidates = meetings.flatMap((meeting) =>
-    meeting.documents.filter(
-      (document) =>
-        OCR_DOCUMENT_TYPES.has(document.type) &&
-        document.isScanned &&
-        !document.downloadError &&
-        /\.pdf$/i.test(document.localPath || "") &&
-        !hasUsableOfficialDocumentText(document)
-    )
-  );
-  if (candidates.length === 0) return 0;
+  const wanted = (document: PrimeGovDocument) =>
+    OCR_DOCUMENT_TYPES.has(document.type) ||
+    (Boolean(options.includeAgendaItemAttachments) && isAgendaItemAttachment(document));
+  // Item attachments may be separate copies of a meeting document; update every
+  // copy of a URL so the item context and the stored document agree.
+  const copiesByUrl = new Map<string, PrimeGovDocument[]>();
+  for (const meeting of meetings) {
+    const documents = [
+      ...meeting.documents,
+      ...(meeting.items || []).flatMap((item) => item.attachments || [])
+    ];
+    for (const document of documents) {
+      if (!wanted(document) || !needsOcr(document)) continue;
+      const copies = copiesByUrl.get(document.url) || [];
+      if (!copies.includes(document)) copies.push(document);
+      copiesByUrl.set(document.url, copies);
+    }
+  }
+  if (copiesByUrl.size === 0) return 0;
+  const minutesCount = [...copiesByUrl.values()].filter((copies) => copies.some((doc) => OCR_DOCUMENT_TYPES.has(doc.type))).length;
+  const attachmentCount = copiesByUrl.size - minutesCount;
+  const description = [
+    minutesCount ? `${minutesCount} scanned minutes document(s)` : "",
+    attachmentCount ? `${attachmentCount} scanned agenda attachment(s)` : ""
+  ].filter(Boolean).join(" and ");
   if (!(await ocrToolsAvailable())) {
-    log(`Skipping OCR for ${candidates.length} scanned minutes document(s): Ghostscript and tesseract are not installed.`);
+    log(`Skipping OCR for ${description}: Ghostscript and tesseract are not installed.`);
     return 0;
   }
 
   const results = new Map<string, Awaited<ReturnType<typeof ocrPdfText>>>();
   let recovered = 0;
-  for (const document of candidates) {
+  for (const [url, copies] of copiesByUrl) {
     if (options.shouldStop?.()) break;
-    const localPath = document.localPath as string;
+    const isMinutes = copies.some((doc) => OCR_DOCUMENT_TYPES.has(doc.type));
+    const localPath = copies.find((doc) => doc.localPath)?.localPath as string;
     if (!results.has(localPath)) {
       try {
-        results.set(localPath, await ocrPdfText(localPath));
+        results.set(localPath, await ocrPdfText(localPath, isMinutes ? MAX_OCR_PAGES : MAX_ATTACHMENT_OCR_PAGES));
       } catch (error) {
-        log(`OCR failed for ${document.url}: ${error instanceof Error ? error.message : "Unknown OCR error"}`);
+        log(`OCR failed for ${url}: ${error instanceof Error ? error.message : "Unknown OCR error"}`);
         results.set(localPath, null);
       }
     }
     const result = results.get(localPath);
     if (!result) continue;
-    document.extractedText = result.text;
-    document.extractionCharacterCount = result.text.length;
-    document.isScanned = false;
+    for (const document of copies) {
+      document.extractedText = result.text;
+      document.extractionCharacterCount = result.text.length;
+      document.isScanned = false;
+    }
     recovered += 1;
-    log(`OCR read ${result.text.length} characters from ${result.pages} page(s) of ${document.url}.`);
+    log(`OCR read ${result.text.length} characters from ${result.pages} page(s) of ${url}.`);
   }
   return recovered;
 }
