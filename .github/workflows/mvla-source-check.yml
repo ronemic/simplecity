@@ -6,6 +6,7 @@ permissions:
   contents: read
 jobs:
   source:
+    if: false
     runs-on: macos-15
     timeout-minutes: 5
     steps:
@@ -17,3 +18,26 @@ jobs:
           const paths=['/com/agenda_list.aspx','/public_agendaview.aspx?mtgId=978'];
           for(const path of paths){const r=await fetch('https://mvlapub.ic-board.com'+path,{headers:{'User-Agent':'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'},signal:AbortSignal.timeout(30000)});const t=await r.text();console.log(path,r.status,t.length,t.replace(/<input[^>]*>/g,'').slice(0,500));if(!r.ok)throw new Error('Public source unavailable');}
           JS
+
+  http-clients:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24
+      - name: Native Node 24 request
+        run: |
+          node --input-type=module <<'JS'
+          const r=await fetch('https://mvlapub.ic-board.com/com/agenda_list.aspx',{headers:{'User-Agent':'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'}});const t=await r.text();console.log('Node24',r.status,t.length,t.slice(0,150));
+          JS
+      - name: Browser TLS HTTP request
+        run: |
+          python3 -m venv /tmp/mvla-http
+          /tmp/mvla-http/bin/pip install curl_cffi==0.13.0
+          /tmp/mvla-http/bin/python - <<'PYTHON'
+          from curl_cffi import requests
+          url='https://mvlapub.ic-board.com/com/agenda_list.aspx'
+          r=requests.get(url,impersonate='chrome',timeout=30)
+          print('BrowserTLS',r.status_code,len(r.content),r.text[:150])
+          PYTHON
