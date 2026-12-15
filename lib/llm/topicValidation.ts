@@ -69,7 +69,7 @@ For every supplied card:
 - Classify from the complete item context, including its official title, recommended action, description, and linked supporting-report text.
 - Make a fresh classification from the official context; do not assume a previous model's choice was correct.
 - Do not classify from an isolated word, the meeting body's name, or general knowledge.
-- When the card block identifies the Los Altos School District, use only school-district topics. For every other jurisdiction, use only the general-government topics.
+- When the card block identifies a school district, including Los Altos School District or MVLA High School District, use only school-district topics. For a city or county, use only the general-government topics.
 - For a school district, use Board & Administration only when governance or administration is the actual subject or no more substantive school topic is supported. School playgrounds, fields, landscaping, construction, and repairs are School Buildings & Grounds, not Parks & Environment.
 - Return exactly one primary topic unless the context clearly supports a second distinct impact.
 - Put the most specific topic first and return no more than two topics.

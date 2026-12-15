@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getDecisionMapPoints } from "@/lib/db/queries";
-import { normalizeJurisdictionSelection } from "@/lib/config/jurisdictions";
+import { normalizeJurisdictionSelection, isSchoolDistrictJurisdiction } from "@/lib/config/jurisdictions";
 import { categoryFromSlug } from "@/lib/utils/decisionFilters";
 import { decisionResultFilterFromSlug } from "@/lib/utils/decisionResultFilter";
 import { normalizeSantaBarbaraBodyView } from "@/lib/utils/santaBarbaraBody";
@@ -14,7 +14,7 @@ export async function GET(request: NextRequest) {
   const requestedLocale = params.get("lang");
   const urlLocale = requestedLocale === "en" || requestedLocale === "es" ? requestedLocale : null;
   const locale = urlLocale || (await getRequestLocale());
-  const categories = jurisdiction === "los-altos-school-district" ? SCHOOL_CATEGORIES : CATEGORIES;
+  const categories = isSchoolDistrictJurisdiction(jurisdiction) ? SCHOOL_CATEGORIES : CATEGORIES;
   const category = categoryFromSlug(params.get("category") || undefined, categories);
   const timeframe = normalizeDecisionMapTimeframe(params.get("mapRange"));
   const body = jurisdiction === "santa-barbara-county"

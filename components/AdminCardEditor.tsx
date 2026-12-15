@@ -4,7 +4,7 @@ import type { FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { CATEGORIES, SCHOOL_CATEGORIES } from "@/lib/constants";
-import { getJurisdictionDisplayLabel } from "@/lib/config/jurisdictions";
+import { getJurisdictionDisplayLabel, isSchoolDistrictJurisdiction } from "@/lib/config/jurisdictions";
 import type { SummaryCardRow } from "@/lib/types";
 import { normalizeSummaryPoints, summaryPointsFromLines } from "@/lib/utils/summaryPoints";
 
@@ -25,7 +25,7 @@ export function AdminCardEditor({ card }: { card: SummaryCardRow }) {
   const [deleting, setDeleting] = useState(false);
   const [message, setMessage] = useState("");
   const cardJurisdictionSlug = card.jurisdiction_slug || card.meetings?.jurisdiction_slug || "foster-city";
-  const availableCategories = cardJurisdictionSlug === "los-altos-school-district"
+  const availableCategories = isSchoolDistrictJurisdiction(cardJurisdictionSlug)
     ? SCHOOL_CATEGORIES
     : CATEGORIES;
 

@@ -4,7 +4,7 @@ import {
 } from "@/lib/constants";
 import type { LlmReadyMeeting, SimpleCitySummary } from "@/lib/types";
 
-const SCHOOL_DISTRICT_SLUG = "los-altos-school-district";
+import { isSchoolDistrictJurisdiction } from "@/lib/config/jurisdictions";
 const SCHOOL_CATEGORY_SET = new Set<string>(SCHOOL_CATEGORIES);
 const BOARD_ADMINISTRATION: SchoolCategoryName = "Board & Administration";
 
@@ -58,7 +58,7 @@ export function categoryTagsForMeeting(
   categoryTags: string[],
   context = ""
 ) {
-  if (meeting.jurisdictionSlug !== SCHOOL_DISTRICT_SLUG) return categoryTags;
+  if (!isSchoolDistrictJurisdiction(meeting.jurisdictionSlug)) return categoryTags;
 
   const schoolCategories = categoryTags
     .filter((category): category is SchoolCategoryName => SCHOOL_CATEGORY_SET.has(category))
@@ -75,7 +75,7 @@ export function applyMeetingTopicPolicy(
   meeting: Pick<LlmReadyMeeting, "jurisdictionSlug">,
   summary: SimpleCitySummary
 ): SimpleCitySummary {
-  if (meeting.jurisdictionSlug !== SCHOOL_DISTRICT_SLUG) return summary;
+  if (!isSchoolDistrictJurisdiction(meeting.jurisdictionSlug)) return summary;
 
   return {
     ...summary,

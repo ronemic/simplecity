@@ -1,25 +1,34 @@
-name: Check MVLA official agenda formats
+name: Validate MVLA district integration
 on:
   push:
     branches: [codex/mvla-source-check]
 permissions:
   contents: read
 jobs:
-  source:
+  integration:
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 15
+    env:
+      PLAYWRIGHT_BROWSERS_PATH: "0"
     steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: 22
-      - run: |
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - uses: ./.github/actions/setup-playwright
+      - run: npm run pipeline:mvla-school-district -- --no-persist --no-summarize --months-back=3 --limit=4 --max-runtime-minutes=8 --require-results-coverage
+      - name: Check live source coverage
+        run: |
           node --input-type=module <<'JS'
-          const paths=['/com/agenda_list.aspx','/public_agendaview.aspx?mtgId=978','/com/agenda_print.aspx?mtgId=978&view=c'];
-          for(const path of paths){
-            const r=await fetch('https://mvlapub.ic-board.com'+path,{headers:{'User-Agent':'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36'},signal:AbortSignal.timeout(30000)});
-            const t=await r.text(); console.log('SOURCE',path,r.status,'bytes',t.length);
-            console.log(t.replace(/<input[^>]+>/gi,'').split('\n').filter(l=>/Summary:|Recommendation|lblSummary|Enclosure|Attachments|Expand|ItemTitle|Print/.test(l)).map(l=>l.slice(0,2000)).slice(0,30).join('\n'));
-            console.log('TEXT',t.replace(/<script[\s\S]*?<\/script>/gi,'').replace(/<style[\s\S]*?<\/style>/gi,'').replace(/<input[^>]*>/gi,'').replace(/<[^>]*>/g,' ').replace(/\s+/g,' ').slice(0,12000));
-            await new Promise(r=>setTimeout(r,2000));
-          }
+          import fs from 'node:fs/promises';import assert from 'node:assert/strict';
+          const r=JSON.parse(await fs.readFile('scraped-primegov/mvla-school-district/pipeline-result.json','utf8'));
+          assert.equal(r.status,'success');assert.equal(r.errors.length,0);assert.equal(r.meetingsFound,4);
+          const items=r.meetings.flatMap(m=>m.items);assert.ok(items.length>100);assert.ok(items.some(i=>i.recommendedAction));
+          assert.ok(r.documentsDownloaded>0);assert.ok(r.meetings.some(m=>m.documents.some(d=>d.type==='Minutes'&&d.localPath)));
+          console.log('Verified',r.meetingsFound,'meetings,',items.length,'agenda items,',r.documentsDownloaded,'downloaded documents and approved minutes');
           JS

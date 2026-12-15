@@ -12,6 +12,7 @@ export type JurisdictionSlug =
   | "los-altos"
   | "los-altos-hills"
   | "los-altos-school-district"
+  | "mvla-school-district"
   | "santa-barbara-county"
   | "santa-maria"
   | "santa-barbara-city"
@@ -33,6 +34,7 @@ export type PublicJurisdictionSlug =
   | "los-altos"
   | "los-altos-hills"
   | "los-altos-school-district"
+  | "mvla-school-district"
   | "santa-barbara-county"
   | "santa-maria"
   | "santa-barbara-city"
@@ -57,7 +59,8 @@ export type CivicPlatform =
   | "official-site"
   | "civicclerk"
   | "agenda-online"
-  | "simbli";
+  | "simbli"
+  | "ic-board";
 export type RegionSlug =
   | "san-francisco"
   | "north-san-mateo"
@@ -180,6 +183,7 @@ export const KNOWN_JURISDICTION_SLUGS: JurisdictionSlug[] = [
   "los-altos",
   "los-altos-hills",
   "los-altos-school-district",
+  "mvla-school-district",
   "san-francisco",
   "menlo-park",
   "east-palo-alto",
@@ -220,6 +224,12 @@ export const PUBLIC_JURISDICTION_OPTIONS: JurisdictionPublicOption[] = [
     slug: "los-altos-school-district",
     parentCountySlug: "santa-clara-county",
     kind: "school-district"
+  },
+  {
+    name: "MVLA High School District",
+    slug: "mvla-school-district",
+    parentCountySlug: "santa-clara-county",
+    kind: "school-district"
   }
 ];
 
@@ -246,7 +256,8 @@ const SPANISH_JURISDICTION_LABELS: Record<string, string> = {
   "san-mateo-county": "Condado de San Mateo",
   "santa-clara-county": "Condado de Santa Clara",
   "santa-barbara-county": "Condado de Santa Bárbara",
-  "los-altos-school-district": "Distrito Escolar de Los Altos"
+  "los-altos-school-district": "Distrito Escolar de Los Altos",
+  "mvla-school-district": "Distrito de Escuelas Secundarias MVLA"
 };
 
 export function getJurisdictionDisplayLabel(
@@ -268,6 +279,7 @@ export function getJurisdictionDisplayLabel(
   if (internalSlug === "los-altos") return "Los Altos";
   if (internalSlug === "los-altos-hills") return "Los Altos Hills";
   if (internalSlug === "los-altos-school-district") return "Los Altos School District";
+  if (internalSlug === "mvla-school-district") return "MVLA High School District";
   if (internalSlug === "santa-barbara-county") return "Santa Barbara County";
   if (internalSlug === "san-francisco") return "San Francisco";
   if (internalSlug === "menlo-park") return "Menlo Park";
@@ -476,6 +488,19 @@ export function getJurisdictions(): JurisdictionConfig[] {
       simbliUrl:
         process.env.LOS_ALTOS_SCHOOL_DISTRICT_SIMBLI_URL ||
         DEFAULT_LOS_ALTOS_SCHOOL_DISTRICT_SIMBLI_URL,
+      supabaseUrl: santaClara?.url,
+      supabaseAnonKey: santaClara?.anonKey,
+      supabaseServiceRoleKey: santaClara?.serviceRoleKey
+    },
+    {
+      name: "MVLA High School District",
+      officialName: "Mountain View Los Altos Union High School District",
+      slug: "mvla-school-district",
+      regionSlug: "santa-clara",
+      platform: "ic-board",
+      timezone: "America/Los_Angeles",
+      sourceUrl: process.env.MVLA_IC_BOARD_URL || "https://mvlapub.ic-board.com/",
+      meetingsUrl: "https://mvla.net/board-meeting-agendas-recordings-an",
       supabaseUrl: santaClara?.url,
       supabaseAnonKey: santaClara?.anonKey,
       supabaseServiceRoleKey: santaClara?.serviceRoleKey
@@ -698,6 +723,7 @@ export function requireValidJurisdictionSlug(
     slug === "los-altos" ||
     slug === "los-altos-hills" ||
     slug === "los-altos-school-district" ||
+    slug === "mvla-school-district" ||
     slug === "santa-barbara-county" ||
     slug === "santa-maria" ||
     slug === "santa-barbara-city" ||
@@ -770,7 +796,8 @@ function missingConfigMessage(jurisdiction: JurisdictionConfig, scope: "public" 
   if (
     jurisdiction.slug === "los-altos" ||
     jurisdiction.slug === "los-altos-hills" ||
-    jurisdiction.slug === "los-altos-school-district"
+    jurisdiction.slug === "los-altos-school-district" ||
+    jurisdiction.slug === "mvla-school-district"
   ) {
     return SANTA_CLARA_REGION_MISSING_SUPABASE_CONFIG_MESSAGE;
   }

@@ -60,6 +60,7 @@ import {
 import { scrapeCivicClerkMeetings } from "@/lib/sources/civicclerk";
 import { scrapeAgendaOnlineMeetings } from "@/lib/sources/agenda-online";
 import { scrapeSimbliMeetings } from "@/lib/sources/simbli";
+import { scrapeIcBoardMeetings } from "@/lib/sources/ic-board";
 import {
   enrichMenloParkMeetingTimesFromAgendaText,
   scrapeMenloParkMeetings
@@ -755,6 +756,16 @@ async function runSimpleCityPipelineInternal(
               })
           : jurisdiction.platform === "agenda-online"
             ? await scrapeAgendaOnlineMeetings({
+                ...options,
+                jurisdiction,
+                portalUrl: options.portalUrl || jurisdiction.sourceUrl,
+                documentOutputDir,
+                downloadDocuments: options.downloadDocuments ?? true,
+                shouldStop: deadlineExceeded,
+                log
+              })
+          : jurisdiction.platform === "ic-board"
+            ? await scrapeIcBoardMeetings({
                 ...options,
                 jurisdiction,
                 portalUrl: options.portalUrl || jurisdiction.sourceUrl,

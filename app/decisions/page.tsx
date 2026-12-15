@@ -19,6 +19,7 @@ import {
 } from "@/components/HomepageData";
 import { cookies } from "next/headers";
 import {
+  isSchoolDistrictJurisdiction,
   ALL_JURISDICTIONS_SLUG,
   JURISDICTION_PREFERENCE_COOKIE,
   getPublicJurisdictionOptions,
@@ -235,7 +236,7 @@ export default async function DecisionsPage({
   );
   const jurisdictionLabel = getJurisdictionLabel(jurisdiction, locale);
   const isAllJurisdictions = jurisdiction === ALL_JURISDICTIONS_SLUG;
-  const isSchoolDistrict = jurisdiction === "los-altos-school-district";
+  const isSchoolDistrict = isSchoolDistrictJurisdiction(jurisdiction);
   const isSantaBarbara = jurisdiction === "santa-barbara-county";
   const santaBarbaraBody = normalizeSantaBarbaraBodyView(params.body);
   const topicCategories = isSchoolDistrict ? SCHOOL_CATEGORIES : CATEGORIES;
