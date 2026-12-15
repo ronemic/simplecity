@@ -1,3 +1,4 @@
+import { installBrowserHttpTransport } from "@/lib/scraper/browserHttpTransport";
 import { createHash } from "node:crypto";
 import { chromium, type Page } from "playwright";
 import type { JurisdictionConfig } from "@/lib/config/jurisdictions";
@@ -91,6 +92,7 @@ export async function scrapeIcBoardMeetings(options: ScrapePortalOptions & { jur
   const browser = await chromium.launch({ headless: !options.headful });
   try {
     const context = await browser.newContext({ userAgent: IC_BOARD_USER_AGENT });
+    await installBrowserHttpTransport(context, { allowedHost: (hostname) => hostname === new URL(source).hostname, log });
     const page = await context.newPage();
     await open(page, new URL("/com/agenda_list.aspx", source).toString());
     await page.waitForSelector('select[id$="_ddlMeetings"]', { state: "attached", timeout: 20_000 });
@@ -177,13 +179,16 @@ export async function scrapeIcBoardMeetings(options: ScrapePortalOptions & { jur
           // The final column is the district's approved minutes, regardless of rowspans.
           return Array.from(cells[cells.length - 1]?.querySelectorAll<HTMLAnchorElement>("a[href]") || [])
             .filter((a) => /minutes/i.test(a.textContent || "") && /\.pdf(?:$|\?)/i.test(a.href))
-            .map((a) => ({ date, url: a.href }));
+            .map((a) => ({ date, special: /\bspecial\b/i.test(cells[0]?.textContent || ""), url: a.href }));
         }));
         for (const minute of minutes) {
           const host = new URL(minute.url).hostname;
           if (host !== "files.smartsites.parentsquare.com" && host !== "mvla.net" && host !== "www.mvla.net") continue;
           const date = parseMeetingDate(minute.date);
-          const meeting = meetings.find((meeting) => civicCalendarDay(parseMeetingDate(meeting.dateText!)) === civicCalendarDay(date));
+          const meeting = meetings.find((meeting) =>
+            civicCalendarDay(parseMeetingDate(meeting.dateText!)) === civicCalendarDay(date) &&
+            /\bspecial\b/i.test(meeting.meetingType) === minute.special
+          );
           if (meeting && !meeting.documents.some((doc) => doc.url === minute.url)) meeting.documents.push({ type: "Minutes", label: "Approved board meeting minutes", url: minute.url });
         }
       } catch (error) {

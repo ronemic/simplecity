@@ -20,6 +20,11 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
+      - name: Check native HTTP access
+        run: |
+          node --input-type=module <<'JS'
+          const r=await fetch('https://mvlapub.ic-board.com/com/agenda_list.aspx',{headers:{'User-Agent':'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'}});console.log('Native HTTP',r.status,'bytes',(await r.text()).length);
+          JS
       - uses: ./.github/actions/setup-playwright
       - run: npm run pipeline:mvla-school-district -- --no-persist --no-summarize --months-back=3 --limit=4 --max-runtime-minutes=8 --require-results-coverage
       - name: Check live source coverage
