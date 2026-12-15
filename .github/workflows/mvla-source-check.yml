@@ -1,0 +1,25 @@
+name: Check MVLA official agenda formats
+on:
+  push:
+    branches: [codex/mvla-source-check]
+permissions:
+  contents: read
+jobs:
+  source:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22
+      - run: |
+          node --input-type=module <<'JS'
+          const paths=['/com/agenda_list.aspx','/public_agendaview.aspx?mtgId=978','/com/agenda_print.aspx?mtgId=978&view=c'];
+          for(const path of paths){
+            const r=await fetch('https://mvlapub.ic-board.com'+path,{headers:{'User-Agent':'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36'},signal:AbortSignal.timeout(30000)});
+            const t=await r.text(); console.log('SOURCE',path,r.status,'bytes',t.length);
+            console.log(t.replace(/<input[^>]+>/gi,'').split('\n').filter(l=>/Summary:|Recommendation|lblSummary|Enclosure|Attachments|Expand|ItemTitle|Print/.test(l)).map(l=>l.slice(0,2000)).slice(0,30).join('\n'));
+            console.log('TEXT',t.replace(/<script[\s\S]*?<\/script>/gi,'').replace(/<style[\s\S]*?<\/style>/gi,'').replace(/<input[^>]*>/gi,'').replace(/<[^>]*>/g,' ').replace(/\s+/g,' ').slice(0,12000));
+            await new Promise(r=>setTimeout(r,2000));
+          }
+          JS
