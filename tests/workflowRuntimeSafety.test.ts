@@ -19,6 +19,7 @@ const dedicatedWorkflows = [
 
 const losAltosSchoolDistrictWorkflow = dedicatedWorkflows.at(-1) ?? "";
 const santaBarbaraWorkflow = dedicatedWorkflows.at(-2) ?? "";
+const mvlaWorkflow = readFileSync(new URL("../.github/workflows/mvla-school-district-pipeline.yml", import.meta.url), "utf8");
 
 test("nightly workflows do not rerun an entire paid pipeline after failure", () => {
   assert.doesNotMatch(nightlyWorkflow, /pipeline_args=/);
@@ -138,7 +139,7 @@ test("official-source fallbacks complete the current source version", () => {
 });
 
 test("every scraper workflow exposes all five Groq keys for hybrid routing", () => {
-  for (const workflow of dedicatedWorkflows) {
+  for (const workflow of [...dedicatedWorkflows, mvlaWorkflow]) {
     for (const suffix of ["", "_2", "_3", "_4", "_5"]) {
       assert.match(workflow, new RegExp(`GROQ_API_KEY${suffix}:`));
     }

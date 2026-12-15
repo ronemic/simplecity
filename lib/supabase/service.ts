@@ -34,7 +34,8 @@ export function createServiceSupabaseClient(slug?: JurisdictionSlug) {
     if (
       slug === "los-altos" ||
       slug === "los-altos-hills" ||
-      slug === "los-altos-school-district"
+      slug === "los-altos-school-district" ||
+      slug === "mvla-school-district"
     ) {
       throw new Error(SANTA_CLARA_REGION_MISSING_SUPABASE_CONFIG_MESSAGE);
     }

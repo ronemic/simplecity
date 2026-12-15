@@ -20,7 +20,8 @@ test("Playwright workflows use an Ubuntu release supported by Chromium", () => {
     "ci.yml",
     "nightly-scrapers.yml",
     "menlo-park-pipeline.yml",
-    "los-altos-school-district-pipeline.yml"
+    "los-altos-school-district-pipeline.yml",
+    "mvla-school-district-pipeline.yml"
   ]) {
     const contents = readFileSync(
       new URL(`../.github/workflows/${workflow}`, import.meta.url),

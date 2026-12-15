@@ -1,3 +1,4 @@
+import { isSchoolDistrictJurisdiction } from "@/lib/config/jurisdictions";
 import type { LlmReadyMeeting } from "@/lib/types";
 import { CARD_STATUSES } from "@/lib/cardStatus";
 
@@ -169,7 +170,7 @@ export function buildSimpleCityUserPrompt(meeting: LlmReadyMeeting) {
       ? `${meeting.dateText} ${meeting.timeText}`
       : meeting.dateText;
 
-  const jurisdictionGuidance = meeting.jurisdictionSlug === "los-altos-school-district"
+  const jurisdictionGuidance = isSchoolDistrictJurisdiction(meeting.jurisdictionSlug)
     ? `
 School-district guidance:
 - This body is a public school district, not a city government.

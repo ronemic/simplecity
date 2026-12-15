@@ -417,7 +417,8 @@ test("normalizes subscription emails and concrete jurisdictions", () => {
     jurisdictionOptions[santaBarbaraIndex + 1]?.value,
     "santa-maria"
   );
-  assert.equal(jurisdictionOptions.at(-1)?.value, "los-altos-school-district");
+  assert.equal(jurisdictionOptions.at(-1)?.value, "mvla-school-district");
+  assert.equal(jurisdictionOptions.at(-1)?.kind, "school-district");
 });
 
 test("weekly digest subscriptions become due in the next calendar week", () => {
