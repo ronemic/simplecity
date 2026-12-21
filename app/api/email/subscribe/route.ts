@@ -32,14 +32,22 @@ export async function POST(request: Request) {
     });
     if (!ipLimit.allowed) return rateLimitedResponse(ipLimit.retryAfterSeconds);
 
+    // Every accepted request emails this address, so cap them per day. The
+    // short wait between emails is enforced with the subscriber record.
     const emailLimit = await consumeRateLimit({
-      scope: "email-subscribe-address",
+      scope: "email-subscribe-address-daily",
       identifier: normalizeSubscriberEmail(email),
-      limit: 1,
-      windowSeconds: 15 * 60,
-      blockSeconds: 15 * 60
+      limit: 5,
+      windowSeconds: 24 * 60 * 60,
+      blockSeconds: 60 * 60
     });
-    if (!emailLimit.allowed) return rateLimitedResponse(emailLimit.retryAfterSeconds);
+    if (!emailLimit.allowed) {
+      return rateLimitedResponse(
+        emailLimit.retryAfterSeconds,
+        "This email address has reached today's limit of confirmation emails. Please try again later.",
+        "daily-limit"
+      );
+    }
 
     const jurisdictions = Array.isArray(body.jurisdictions)
       ? body.jurisdictions.map(String)
@@ -77,7 +85,7 @@ export async function POST(request: Request) {
     }
 
     if (error instanceof EmailSubscriptionRateLimitError) {
-      return rateLimitedResponse(error.retryAfterSeconds, error.message);
+      return rateLimitedResponse(error.retryAfterSeconds, error.message, "confirmation-recent");
     }
 
     console.error("[SimpleCity] Email subscription failed:", error);

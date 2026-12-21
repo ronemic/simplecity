@@ -3,6 +3,7 @@
 import { CheckCircle2, ChevronDown, Loader2, Mail, Search, Send, X, XCircle } from "lucide-react";
 import { FormEvent, useMemo, useState } from "react";
 import { t, type Locale } from "@/lib/i18n";
+import { subscribeLimitMessage } from "@/lib/email/subscribeLimitMessage";
 
 type JurisdictionOption = {
   value: string;
@@ -20,10 +21,6 @@ const spanishSubscribeErrors: Record<string, string> = {
   "Enter a valid email address.": "Escribe un correo electrónico válido.",
   "Choose at least one valid city or county.": "Elige al menos una ciudad o condado válido.",
   "Choose at least one city or county.": "Elige al menos una ciudad o condado.",
-  "A confirmation email was sent recently. Please wait before trying again.":
-    "Ya enviamos un correo de confirmación hace poco. Espera un momento antes de intentarlo de nuevo.",
-  "Too many requests. Please try again later.":
-    "Demasiadas solicitudes. Inténtalo de nuevo más tarde.",
   "We could not start that subscription. Please try again in a moment.":
     "No pudimos iniciar la suscripción. Inténtalo de nuevo en un momento."
 };
@@ -227,11 +224,17 @@ export function SubscribeForm({
         action?: "subscribe" | "unsubscribe";
         message?: string;
         error?: string;
+        reason?: string;
+        retryAfterSeconds?: number;
       };
 
       if (!response.ok) {
         setStatus("error");
-        setMessage(subscribeErrorMessage(locale, result.error));
+        setMessage(
+          response.status === 429
+            ? subscribeLimitMessage(locale, result.reason, result.retryAfterSeconds)
+            : subscribeErrorMessage(locale, result.error)
+        );
         return;
       }
 
@@ -300,6 +303,22 @@ export function SubscribeForm({
             : t(locale, "subscribeAlreadySubscribedHelp")}
         </p>
       </div>
+
+      {message ? (
+        <div
+          className={`rounded-lg border px-4 py-3 text-sm font-bold ${
+            status === "success"
+              ? "border-[#9fc6b2] bg-[#f1fbf4] text-[#24613c]"
+              : "border-[#e5b6b3] bg-[#fff1f0] text-[#9f2a20]"
+          }`}
+          role="status"
+        >
+          <span className="inline-flex items-start gap-2">
+            {status === "success" ? <CheckCircle2 aria-hidden className="mt-0.5 h-4 w-4" /> : null}
+            {message}
+          </span>
+        </div>
+      ) : null}
 
       <input
         aria-hidden="true"
@@ -503,22 +522,6 @@ export function SubscribeForm({
           </div>
         )}
       </fieldset>
-
-      {message ? (
-        <div
-          className={`rounded-lg border px-4 py-3 text-sm font-bold ${
-            status === "success"
-              ? "border-[#9fc6b2] bg-[#f1fbf4] text-[#24613c]"
-              : "border-[#e5b6b3] bg-[#fff1f0] text-[#9f2a20]"
-          }`}
-          role="status"
-        >
-          <span className="inline-flex items-start gap-2">
-            {status === "success" ? <CheckCircle2 aria-hidden className="mt-0.5 h-4 w-4" /> : null}
-            {message}
-          </span>
-        </div>
-      ) : null}
     </form>
   );
 }

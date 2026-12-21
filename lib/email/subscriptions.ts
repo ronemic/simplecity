@@ -67,7 +67,9 @@ type SubscriptionClient = Pick<SupabaseClient, "from">;
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const TOKEN_BYTES = 32;
-const CONFIRMATION_RESEND_COOLDOWN_MS = 15 * 60 * 1000;
+// Long enough to stop rapid repeat emails to someone else's inbox; the
+// per-address daily cap in the subscribe route limits slower repeats.
+export const CONFIRMATION_RESEND_COOLDOWN_MS = 2 * 60 * 1000;
 const DEFAULT_EMAIL_FREQUENCY: EmailFrequency = "weekly";
 const DAILY_DIGEST_INTERVAL_MS = 24 * 60 * 60 * 1000;
 
@@ -91,7 +93,7 @@ export class EmailSubscriptionRateLimitError extends Error {
   retryAfterSeconds: number;
 
   constructor(retryAfterSeconds: number) {
-    super("A confirmation email was sent recently. Please wait before trying again.");
+    super("We just sent a confirmation email. Please wait before requesting another.");
     this.name = "EmailSubscriptionRateLimitError";
     this.retryAfterSeconds = Math.max(1, Math.ceil(retryAfterSeconds));
   }
@@ -286,6 +288,26 @@ export function buildUnsubscribeConfirmationEmail({
   return { subject, html, text };
 }
 
+/**
+ * How long until another confirmation email may go to this subscriber. Only an
+ * unused confirmation email holds a wait: once its link has been confirmed,
+ * the inbox owner has acted and can change their areas again right away.
+ */
+export function confirmationResendWaitMs(
+  subscriber: Pick<EmailSubscriberRow, "confirmation_sent_at" | "confirmed_at">,
+  now = Date.now()
+) {
+  const sentAt = subscriber.confirmation_sent_at
+    ? Date.parse(subscriber.confirmation_sent_at)
+    : Number.NaN;
+  if (!Number.isFinite(sentAt)) return 0;
+
+  const confirmedAt = subscriber.confirmed_at ? Date.parse(subscriber.confirmed_at) : Number.NaN;
+  if (Number.isFinite(confirmedAt) && confirmedAt >= sentAt) return 0;
+
+  return Math.max(0, sentAt + CONFIRMATION_RESEND_COOLDOWN_MS - now);
+}
+
 async function getSubscriberByEmail(supabase: SubscriptionClient, emailNormalized: string) {
   const { data, error } = await supabase
     .from("email_subscribers")
@@ -324,13 +346,8 @@ export async function createOrRefreshSubscription(
   let subscriber: EmailSubscriberRow;
 
   if (existing) {
-    const lastConfirmation = existing.confirmation_sent_at
-      ? new Date(existing.confirmation_sent_at).getTime()
-      : 0;
-    const resendAvailableAt = lastConfirmation + CONFIRMATION_RESEND_COOLDOWN_MS;
-    if (Number.isFinite(lastConfirmation) && resendAvailableAt > Date.now()) {
-      throw new EmailSubscriptionRateLimitError((resendAvailableAt - Date.now()) / 1000);
-    }
+    const waitMs = confirmationResendWaitMs(existing);
+    if (waitMs > 0) throw new EmailSubscriptionRateLimitError(waitMs / 1000);
 
     const { data, error } = await supabase
       .from("email_subscribers")
