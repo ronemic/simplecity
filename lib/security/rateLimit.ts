@@ -102,8 +102,12 @@ function rateLimitSecret() {
 }
 
 export function getRequestIp(request: Request) {
+  // Production sits behind Cloudflare, which overwrites cf-connecting-ip with the
+  // real client address. x-vercel-forwarded-for is only trustworthy on Vercel;
+  // elsewhere a client can send it to reset every per-IP limit.
   const value =
-    request.headers.get("x-vercel-forwarded-for") ||
+    request.headers.get("cf-connecting-ip") ||
+    (process.env.VERCEL ? request.headers.get("x-vercel-forwarded-for") : null) ||
     request.headers.get("x-forwarded-for") ||
     request.headers.get("x-real-ip") ||
     "unknown";
