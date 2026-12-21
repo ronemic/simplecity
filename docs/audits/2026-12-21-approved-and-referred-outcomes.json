@@ -1,0 +1,37 @@
+{
+  "reviewed": "2026-12-21",
+  "rule": "Santa Barbara County records consent items as 'Approved and Referred | Pass'. The outcome parser read 'referred' as a continuance; it now classifies them as approved (lib/outcomes/extractDecisionOutcome.ts). A before/after run of the parser over all 4,675 stored outcomes changed exactly these 6.",
+  "jurisdiction": "santa-barbara-county",
+  "outcomes": [
+    {
+      "id": "161f3821-16a6-4dd5-823c-3fe05c0a2ad4",
+      "summaryCardId": "db176717-d9f1-4358-8613-99529f8647fe",
+      "sourceText": "Approved and Referred | Pass"
+    },
+    {
+      "id": "1f33fd02-4763-4da9-939e-073d3cd6e0cb",
+      "summaryCardId": "a3b3023b-7367-4532-9345-68e198172be9",
+      "sourceText": "Approved and Referred | Pass"
+    },
+    {
+      "id": "5e966a85-cad3-4c71-801d-07d0eaffedbe",
+      "summaryCardId": "062d1660-c036-4823-836a-3d3f2ded2c24",
+      "sourceText": "Approved and Referred | Pass"
+    },
+    {
+      "id": "8de25615-16a8-412e-9bda-4ed50e51692a",
+      "summaryCardId": "f9b9d8ef-bb83-4dec-aeab-62ff78f19784",
+      "sourceText": "Approved and Referred | Pass"
+    },
+    {
+      "id": "abaecb12-dc34-4e1e-b2df-837559bca2f0",
+      "summaryCardId": "6218eeca-6256-4ef7-9495-ed6abfb47ba9",
+      "sourceText": "Approved and Referred | Pass"
+    },
+    {
+      "id": "d9f4d086-8db9-4b5a-9f71-3f5da4efeb75",
+      "summaryCardId": "a1e38b01-d0f7-470b-9f07-fc9c3f0af98d",
+      "sourceText": "Approved and Referred | Pass"
+    }
+  ]
+}

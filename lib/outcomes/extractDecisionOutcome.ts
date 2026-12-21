@@ -239,6 +239,15 @@ export function classifyDecisionOutcome(value: string): DecisionOutcomeKind {
   // A passed motion with a known purpose already said what it did: "moved to
   // direct staff to send a letter ... encouraging continued communication.
   // MOTION CARRIED" (Los Altos Hills) gave direction; it continued nothing.
+  // Santa Barbara County records consent items as "Approved and Referred": the
+  // item was approved, then sent to a department to carry out. Nothing waits.
+  if (
+    /\b(?:approved|adopted|authorized|accepted)\s+and\s+referred\b/.test(text) &&
+    !FAILURE_TERM_PATTERN.test(text) &&
+    !negatedApproval
+  ) {
+    return "approved";
+  }
   if (
     !passedMotionPurpose &&
     /\b(?:continued|postponed|tabled|deferred|referred)\b/.test(text)
