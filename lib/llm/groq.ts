@@ -318,10 +318,12 @@ function mergeValidatedSummaries(
   const repairedSpanishCards = repaired.translations?.es?.cards || [];
 
   for (const [index, card] of repaired.cards.entries()) {
+    // Cards naming different source items are distinct even with alike titles.
     const duplicate = cards.some(
       (existing) =>
         (existing.sourceItemId && existing.sourceItemId === card.sourceItemId) ||
-        areLikelySameAgendaItem(existing.agendaItem, card.agendaItem)
+        (!(existing.sourceItemId && card.sourceItemId) &&
+          areLikelySameAgendaItem(existing.agendaItem, card.agendaItem))
     );
     if (duplicate) continue;
     cards.push(card);

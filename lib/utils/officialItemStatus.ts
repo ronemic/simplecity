@@ -17,6 +17,14 @@ const APPROVED_RESULT_PATTERN =
 const FAILED_RESULT_PATTERN =
   /^\s*(?:motion\s+)?(?:fail(?:ed)?|denied|rejected|defeated)\b/i;
 const NO_ACTION_RESULT_PATTERN = /^\s*no action(?: taken)?\b/i;
+/**
+ * Legistar records a continuance as action "CONTINUED" with result "Pass": the
+ * motion to continue passed, not the item. "Referred" is left out because a
+ * referral with a passing vote is an ordinary action on the item.
+ */
+const CONTINUED_ACTION_PATTERN = /^\s*(?:continued|postponed|tabled|deferred)\b/i;
+/** San Francisco flags "MEETING RECESSED" as "Pass"; the item was not voted on. */
+const MEETING_RECESSED_ACTION_PATTERN = /^\s*meeting\s+recessed\b/i;
 
 export type OfficialItemAction = {
   action?: string | null;
@@ -34,7 +42,15 @@ export function officialItemStatusSignal(
   if (WITHDRAWN_ITEM_PATTERN.test(action) || WITHDRAWN_ITEM_PATTERN.test(result)) {
     return "withdrawn";
   }
-  if (CONTINUED_RESULT_PATTERN.test(result)) return "continued";
+  // A recessed item waits for the reconvened meeting, as extractDecisionOutcome
+  // also classifies it.
+  if (
+    CONTINUED_RESULT_PATTERN.test(result) ||
+    CONTINUED_ACTION_PATTERN.test(action) ||
+    MEETING_RECESSED_ACTION_PATTERN.test(action)
+  ) {
+    return "continued";
+  }
   if (FAILED_RESULT_PATTERN.test(result)) return "failed";
   if (NO_ACTION_RESULT_PATTERN.test(result)) return "no_action";
   if (APPROVED_RESULT_PATTERN.test(result) || /\bmotion passed\b/i.test(action)) {
