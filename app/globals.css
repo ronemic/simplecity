@@ -411,7 +411,7 @@ p {
   background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.2), transparent);
 }
 
-/* SummaryCard detail sections, sized by the card (see container on .rd-card-content). */
+/* SummaryCard detail sections, sized by the card (the card content sets container-type). */
 @container (min-width: 34rem) {
   .summary-detail-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));

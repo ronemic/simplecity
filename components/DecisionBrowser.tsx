@@ -2,7 +2,7 @@
 
 import { ChevronLeft, ChevronRight, List, Loader2, Map as MapIcon, Search, SlidersHorizontal } from "lucide-react";
 import { useSearchParams } from "next/navigation";
-import { useSitePathname as usePathname, useSiteRouter as useRouter } from "@/components/SiteNavigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, useTransition, type ReactNode } from "react";
 import { DecisionFilters } from "@/components/DecisionFilters";
 import { DecisionSearchForm } from "@/components/DecisionSearchForm";

@@ -1,6 +1,5 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
-import "./local-redesign.css";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { getConfiguredAppUrl } from "@/lib/appUrl";
 import { getRequestLocale } from "@/lib/i18n/server";

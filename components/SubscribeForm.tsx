@@ -114,23 +114,20 @@ function subscribeErrorMessage(locale: Locale, error: string | undefined) {
 export function SubscribeForm({
   jurisdictions,
   initialJurisdiction,
-  locale,
-  compact = false
+  locale
 }: {
   jurisdictions: JurisdictionOption[];
   initialJurisdiction?: string;
   locale: Locale;
-  compact?: boolean;
 }) {
   const initialSelections = useMemo(() => {
-    if (compact) return jurisdictions.map((jurisdiction) => jurisdiction.value);
     const fallback = jurisdictions[0]?.value;
     const initial = jurisdictions.some((jurisdiction) => jurisdiction.value === initialJurisdiction)
       ? initialJurisdiction
       : fallback;
 
     return initial ? [initial] : [];
-  }, [compact, initialJurisdiction, jurisdictions]);
+  }, [initialJurisdiction, jurisdictions]);
   const [email, setEmail] = useState("");
   const [selectedJurisdictions, setSelectedJurisdictions] = useState<string[]>(initialSelections);
   const [status, setStatus] = useState<SubscribeStatus>("idle");
@@ -252,21 +249,8 @@ export function SubscribeForm({
     }
   }
 
-  if (compact) {
-    return (
-      <form className="redesign-briefing-form" onSubmit={handleSubmit}>
-        <label className="sr-only" htmlFor="redesign-briefing-email">{t(locale, "subscribeEmailAddress")}</label>
-        <input id="redesign-briefing-email" name="email" type="email" autoComplete="email" required
-          value={email} onChange={(event) => setEmail(event.target.value)} placeholder={t(locale, "subscribeEmailPlaceholder")} />
-        <input aria-hidden="true" autoComplete="off" className="hidden" name="company" tabIndex={-1} type="text" />
-        <button className="redesign-button" disabled={isSubmitting || !selectedJurisdictions.length} type="submit">{t(locale, "subscribe")}</button>
-        {message ? <p className="redesign-briefing-message" role="status">{message}</p> : null}
-      </form>
-    );
-  }
-
   return (
-    <form className="rd-subscribe-form rd-rule-panel quiet-card grid gap-5 p-5 sm:p-6" onSubmit={handleSubmit}>
+    <form className="quiet-card grid gap-5 p-5 sm:p-6" onSubmit={handleSubmit}>
       <div className="grid gap-2.5">
         <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
           <div className="grid gap-2">
@@ -337,7 +321,7 @@ export function SubscribeForm({
           </span>
         </div>
 
-        <div className="rd-subscribe-selected flex min-h-11 flex-wrap items-center gap-2 rounded-lg bg-[#f6f8fa] px-3 py-2">
+        <div className="flex min-h-11 flex-wrap items-center gap-2 rounded-lg bg-[#f6f8fa] px-3 py-2">
           <span className="sr-only">{t(locale, "subscribeYourAreas")}</span>
           {selectedJurisdictions.length === 0 ? (
             <span className="text-sm font-semibold text-black/60">
@@ -347,7 +331,7 @@ export function SubscribeForm({
             <>
               {selectedJurisdictions.map((value) => (
                 <button
-                  className="rd-subscribe-chip inline-flex items-center gap-1.5 rounded-full bg-white py-1 pl-3 pr-2 text-sm font-bold text-civic ring-1 ring-civic/30 transition hover:bg-civic/10"
+                  className="inline-flex items-center gap-1.5 rounded-full bg-white py-1 pl-3 pr-2 text-sm font-bold text-civic ring-1 ring-civic/30 transition hover:bg-civic/10"
                   key={value}
                   onClick={() => toggleJurisdiction(value)}
                   type="button"
@@ -396,7 +380,7 @@ export function SubscribeForm({
             {t(locale, "subscribeNoMatches")}
           </p>
         ) : (
-          <div className="rd-subscribe-list grid gap-2.5">
+          <div className="grid gap-2.5">
             {visibleStandalone.length > 0 ? (
               <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
                 {visibleStandalone.map((option) => (
@@ -425,7 +409,7 @@ export function SubscribeForm({
 
               return (
                 <section
-                  className={`rd-subscribe-county rounded-lg border bg-white ${
+                  className={`rounded-lg border bg-white ${
                     selectedCount > 0 ? "border-civic/35" : "border-black/[0.09]"
                   }`}
                   key={group.county.value}

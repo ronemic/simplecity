@@ -76,8 +76,8 @@ export default async function SubscribePage({
   const message = statusMessage(params.status, locale);
 
   return (
-    <div className="rd-subscribe-page rd-utility-page section-shell py-8 sm:py-10">
-      <div className="rd-subscribe-heading max-w-3xl">
+    <div className="section-shell py-8 sm:py-10">
+      <div className="max-w-3xl">
         <p className="label-eyebrow text-civic">{t(locale, "subscribeEyebrow")}</p>
         <h1 className="page-title mt-2">{t(locale, "subscribePageTitle")}</h1>
         <p className="page-copy mt-3 text-base">{t(locale, "subscribePageDescription")}</p>
