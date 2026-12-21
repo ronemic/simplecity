@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "@/components/SiteNavigation";
 import { notFound } from "next/navigation";
+import { isCardUuid } from "@/lib/follows/followedCards";
 import { ChevronLeft, ChevronRight, ExternalLink, FileText } from "lucide-react";
 import { AddToGoogleCalendarLink } from "@/components/AddToGoogleCalendarLink";
 import { MeetingVideoEmbed } from "@/components/MeetingVideoEmbed";
@@ -141,7 +142,9 @@ export async function generateMetadata({
   const [{ id }, query] = await Promise.all([params, searchParams]);
   const locale = await getPageLocale(query.lang);
   const requestedJurisdiction = normalizeJurisdictionSelection(query.jurisdiction);
-  const { meeting } = await resolveMeetingDetail(id, requestedJurisdiction, locale);
+  const { meeting } = isCardUuid(id)
+    ? await resolveMeetingDetail(id, requestedJurisdiction, locale)
+    : { meeting: null };
   if (!meeting) {
     return {
       title: locale === "es" ? "Reunión no encontrada | SimpleCity" : "Meeting not found | SimpleCity",
@@ -227,6 +230,8 @@ export default async function MeetingDetailPage({
   const requestedJurisdiction = normalizeJurisdictionSelection(
     query.jurisdiction || cookieStore.get(JURISDICTION_PREFERENCE_COOKIE)?.value
   );
+  // Meeting ids are UUIDs; anything else would query every regional database.
+  if (!isCardUuid(id)) notFound();
   const {
     meeting,
     cards,

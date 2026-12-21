@@ -18,6 +18,7 @@ import { hasCommentOptionInfo } from "@/lib/utils/commentDeadline";
 import { civicCalendarDay, formatCompactDisplayDate, hasDisplayableMeetingTime, isUpcomingMeetingDate, meetingClockTime } from "@/lib/utils/date";
 import { displayMeetingTitle } from "@/lib/utils/meetingDisplay";
 import { normalizeSummaryPoints } from "@/lib/utils/summaryPoints";
+import { safeHttpUrl } from "@/lib/utils/safeUrl";
 
 export const donationUrl = "https://hcb.hackclub.com/donations/start/simplecity";
 
@@ -84,7 +85,7 @@ export function PreviewDecisionList({ cards, locale, jurisdiction, featured = fa
         const title = publicAgendaTitle(card);
         const topic = ALL_CATEGORIES.find((category) => card.category_tags?.includes(category));
         const meeting = card.meetings;
-        const source = card.source_url || meeting?.source_url;
+        const source = safeHttpUrl(card.source_url) || safeHttpUrl(meeting?.source_url);
         const detailHref = cardSharePath(card.id);
         const date = meeting ? formatCompactDisplayDate(meeting.date_text, meeting.meeting_datetime, locale) : null;
         const points = normalizeSummaryPoints(card.what_is_happening_points?.length ? card.what_is_happening_points : card.what_is_happening);

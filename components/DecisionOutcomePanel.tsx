@@ -13,6 +13,7 @@ import {
 import { useState } from "react";
 import type { DecisionOutcome, DecisionOutcomeKind } from "@/lib/types";
 import { cn } from "@/lib/utils/cn";
+import { safeHttpUrl } from "@/lib/utils/safeUrl";
 
 function decidedAtLabel(value: string, locale: "en" | "es") {
   const parsed = new Date(value);
@@ -230,9 +231,9 @@ export function DecisionOutcomePanel({
                   </dl>
                 ) : null}
 
-                {outcome.source_url ? (
+                {safeHttpUrl(outcome.source_url) ? (
                   <a
-                    href={outcome.source_url}
+                    href={safeHttpUrl(outcome.source_url)!}
                     target="_blank"
                     rel="noreferrer"
                     className={cn("mt-2 action-link text-sm", style.label)}

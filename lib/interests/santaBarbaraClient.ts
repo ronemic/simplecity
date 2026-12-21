@@ -9,7 +9,12 @@ import {
 } from "@/lib/interests/santaBarbara";
 
 function browserStorage() {
-  return typeof window === "undefined" ? null : window.localStorage;
+  // Reading window.localStorage throws SecurityError when site data is blocked.
+  try {
+    return typeof window === "undefined" ? null : window.localStorage;
+  } catch {
+    return null;
+  }
 }
 
 export function readSavedSantaBarbaraInterests(storage: Storage | null = browserStorage()) {

@@ -2,6 +2,7 @@ import { ChevronDown, ExternalLink } from "lucide-react";
 import type { DocumentRow } from "@/lib/types";
 import { type Locale } from "@/lib/i18n";
 import { getEmbeddableVideoDocuments, getVideoLinkUrl } from "@/lib/utils/videoEmbed";
+import { safeHttpUrl } from "@/lib/utils/safeUrl";
 
 function videoLabel(document: DocumentRow, locale: Locale) {
   return document.label || document.type || (locale === "es" ? "Grabación de la reunión" : "Meeting recording");
@@ -199,7 +200,7 @@ export function MeetingVideoEmbed({
                       {agendaClipLinks.map((document, index) => (
                         <a
                           key={document.id}
-                          href={document.source_url}
+                          href={safeHttpUrl(document.source_url) ?? undefined}
                           target="_blank"
                           rel="noreferrer"
                           title={videoLabel(document, locale)}
@@ -222,7 +223,7 @@ export function MeetingVideoEmbed({
                       {audioLinks.map((document, index) => (
                         <a
                           key={document.id}
-                          href={document.source_url}
+                          href={safeHttpUrl(document.source_url) ?? undefined}
                           target="_blank"
                           rel="noreferrer"
                           title={videoLabel(document, locale)}

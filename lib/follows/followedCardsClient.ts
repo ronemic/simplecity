@@ -7,7 +7,12 @@ import {
 } from "@/lib/follows/followedCards";
 
 function browserStorage() {
-  return typeof window === "undefined" ? null : window.localStorage;
+  // Reading window.localStorage throws SecurityError when site data is blocked.
+  try {
+    return typeof window === "undefined" ? null : window.localStorage;
+  } catch {
+    return null;
+  }
 }
 
 export function readFollowedCards(storage: Storage | null = browserStorage()) {
