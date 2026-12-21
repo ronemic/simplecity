@@ -465,23 +465,56 @@ export async function confirmEmailSubscription(
   }
 
   const now = new Date().toISOString();
-  const { error: deleteError } = await supabase
+  const { data: existingRows, error: existingError } = await supabase
     .from("email_subscriptions")
-    .delete()
+    .select("id,jurisdiction_slug")
     .eq("subscriber_id", subscriber.id);
 
-  if (deleteError) throw new Error(`Failed to refresh subscriptions: ${deleteError.message}`);
+  if (existingError) {
+    throw new Error(`Failed to load subscriptions: ${existingError.message}`);
+  }
 
-  const { error: insertError } = await supabase.from("email_subscriptions").insert(
-    jurisdictions.map((jurisdiction) => ({
-      subscriber_id: subscriber.id,
-      jurisdiction_slug: jurisdiction,
-      frequency: DEFAULT_EMAIL_FREQUENCY,
-      last_digest_sent_at: now
-    }))
+  // An active subscriber keeps each area they already had, with its digest date,
+  // so changing areas does not skip that area's cards since the last digest.
+  // Anyone else starts fresh: an unsubscribed reader's old dates may be months old.
+  const existing = (existingRows || []) as Array<{ id: string; jurisdiction_slug: string }>;
+  const kept = subscriber.status === "active"
+    ? existing.filter((row) => jurisdictions.includes(row.jurisdiction_slug as JurisdictionSlug))
+    : [];
+  const keptSlugs = new Set(kept.map((row) => row.jurisdiction_slug));
+  const added = jurisdictions.filter((jurisdiction) => !keptSlugs.has(jurisdiction));
+  const removedIds = existing
+    .filter((row) => !kept.some((keptRow) => keptRow.id === row.id))
+    .map((row) => row.id);
+
+  // Remove first only the rows being replaced by the same area (a fresh start);
+  // add new areas before dropping old ones, so a failure never leaves an active
+  // subscriber with no areas.
+  const restarted = removedIds.filter((id) =>
+    existing.some((row) => row.id === id && added.includes(row.jurisdiction_slug as JurisdictionSlug))
   );
+  if (restarted.length > 0) {
+    const { error } = await supabase.from("email_subscriptions").delete().in("id", restarted);
+    if (error) throw new Error(`Failed to refresh subscriptions: ${error.message}`);
+  }
 
-  if (insertError) throw new Error(`Failed to save subscriptions: ${insertError.message}`);
+  if (added.length > 0) {
+    const { error: insertError } = await supabase.from("email_subscriptions").insert(
+      added.map((jurisdiction) => ({
+        subscriber_id: subscriber.id,
+        jurisdiction_slug: jurisdiction,
+        frequency: DEFAULT_EMAIL_FREQUENCY,
+        last_digest_sent_at: now
+      }))
+    );
+    if (insertError) throw new Error(`Failed to save subscriptions: ${insertError.message}`);
+  }
+
+  const dropped = removedIds.filter((id) => !restarted.includes(id));
+  if (dropped.length > 0) {
+    const { error } = await supabase.from("email_subscriptions").delete().in("id", dropped);
+    if (error) throw new Error(`Failed to remove subscriptions: ${error.message}`);
+  }
 
   const { data: updated, error: updateError } = await supabase
     .from("email_subscribers")

@@ -697,6 +697,10 @@ test("confirmed subscription links are idempotent", async () => {
       }
 
       return {
+        // A brand-new subscriber has no existing areas.
+        select() {
+          return { eq: async () => ({ data: [], error: null }) };
+        },
         delete() {
           return {
             eq: async () => ({ error: null })

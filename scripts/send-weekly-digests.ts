@@ -6,6 +6,7 @@ import {
   type JurisdictionSlug
 } from "@/lib/config/jurisdictions";
 import { getEmailConfig } from "@/lib/email/config";
+import { loadDigestBatches } from "@/lib/email/digestBatches";
 import {
   labelForEmailSelections,
   sendNewPostsDigestEmail,
@@ -392,12 +393,7 @@ async function sendDigestForSubscriber(
   options: DigestOptions
 ) {
   const subscriptions = subscriber.email_subscriptions || [];
-  const batches = await Promise.all(
-    subscriptions.map(async (subscription) => ({
-      subscription,
-      cards: await cardsForSubscription(subscription)
-    }))
-  );
+  const batches = await loadDigestBatches(subscriptions, cardsForSubscription);
   const updatedBatches = batches.filter((batch) => batch.cards.length > 0);
   const cards = selectDigestCards(
     uniqueCards(updatedBatches.flatMap((batch) => batch.cards)),
