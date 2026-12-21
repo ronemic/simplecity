@@ -231,11 +231,12 @@ export async function resetRateLimit(scope: string, identifier: string) {
 
 export function rateLimitedResponse(
   retryAfterSeconds: number,
-  message = "Too many requests. Please try again later."
+  message = "Too many requests. Please try again later.",
+  reason?: string
 ) {
   const retryAfter = Math.max(1, Math.ceil(retryAfterSeconds));
   const response = Response.json(
-    { error: message, retryAfterSeconds: retryAfter },
+    { error: message, retryAfterSeconds: retryAfter, ...(reason ? { reason } : {}) },
     { status: 429, headers: { "Retry-After": String(retryAfter) } }
   );
   response.headers.set("Cache-Control", "no-store");
