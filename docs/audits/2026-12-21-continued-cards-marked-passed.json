@@ -1,0 +1,433 @@
+{
+  "reviewed": "2026-12-21",
+  "rule": "The card's own stored model input shows the official action for that meeting as continued (CONTINUED, CONTINUED TO CALL OF THE CHAIR, CONTINUED ON FIRST READING, TABLED, or Santa Barbara's 'Continued ...'), but the card says Passed. lib/utils/officialItemStatus.ts maps this to Tabled for new cards.",
+  "from": "Passed",
+  "to": "Tabled",
+  "excluded": [
+    {
+      "id": "5ead3f7c-b30b-4380-a906-b7e5d74ffae0",
+      "jurisdiction": "san-francisco",
+      "agendaItem": "Ordinance changing Institutional Master Plan rules",
+      "reason": "no stored model input; stored minutes do not settle it"
+    },
+    {
+      "id": "18710e44-8ded-467d-906d-980c78d6a9f8",
+      "jurisdiction": "san-francisco",
+      "agendaItem": "Expand Fair Chance protections in Police Code",
+      "reason": "no stored model input; stored minutes do not settle it"
+    },
+    {
+      "id": "137e0411-ee66-4c76-8fe4-341d587ed31f",
+      "jurisdiction": "san-francisco",
+      "agendaItem": "Ordinance modifying non‑residential conditional use rules",
+      "reason": "no stored model input; stored minutes do not settle it"
+    },
+    {
+      "id": "7760f8d7-e11e-408e-b8f1-e937578f5015",
+      "jurisdiction": "san-francisco",
+      "agendaItem": "Ordinance expanding Landmark No. 307 designation",
+      "reason": "no stored model input; stored minutes do not settle it"
+    },
+    {
+      "id": "b108fa60-59d5-4b1f-86fa-9e6396c20692",
+      "jurisdiction": "san-francisco",
+      "agendaItem": "Amend Health Code to ban smoking on outdoor bar patios",
+      "reason": "no stored model input; stored minutes do not settle it"
+    },
+    {
+      "id": "57dd5511-b3d4-46b1-a125-8c5c4dcf0912",
+      "jurisdiction": "san-francisco",
+      "agendaItem": "Resolution supporting California State Assembly Bill No. 2564",
+      "reason": "official action is a passed referral, which the status rules treat as an action"
+    },
+    {
+      "id": "ccb71977-f5c8-43eb-8623-c9bb433696bd",
+      "jurisdiction": "san-francisco",
+      "agendaItem": "Ordinance amending the Administrative Code to eliminate statement of intention, disclosure, and reporting requirements for candidates seeking election to the Retirement Board, Health Service Board, and Retiree Health Care Trust Fund Board; eliminate third-party disclosure requirements for persons or entities making independent expenditures to support or oppose such candidates; and delete corresponding training, audit, and enforcement provisions.",
+      "reason": "official action is a passed referral, which the status rules treat as an action"
+    },
+    {
+      "id": "062d1660-c036-4823-836a-3d3f2ded2c24",
+      "jurisdiction": "santa-barbara-county",
+      "agendaItem": "Approve Santa Barbara General Municipal Election",
+      "reason": "official action 'Approved and Referred': Passed is right, the continued outcome row is wrong"
+    },
+    {
+      "id": "a1e38b01-d0f7-470b-9f07-fc9c3f0af98d",
+      "jurisdiction": "santa-barbara-county",
+      "agendaItem": "Approve Lompoc Valley Medical Center election consolidation with 2026 statewide election",
+      "reason": "official action 'Approved and Referred': Passed is right, the continued outcome row is wrong"
+    },
+    {
+      "id": "db176717-d9f1-4358-8613-99529f8647fe",
+      "jurisdiction": "santa-barbara-county",
+      "agendaItem": "Approve Carpinteria Valley Water District election consolidation",
+      "reason": "official action 'Approved and Referred': Passed is right, the continued outcome row is wrong"
+    },
+    {
+      "id": "f9b9d8ef-bb83-4dec-aeab-62ff78f19784",
+      "jurisdiction": "santa-barbara-county",
+      "agendaItem": "Allan Hancock Joint Community College District - Approve the request of the Allan Hancock Joint Community College District to order an Election to authorize the issuance of General Obligation Bonds, establishing specifications of the election order, and requesting consolidation with other elections occurring on November 3, 2026.\r\n\r\n(APPROVE AND REFER TO THE COUNTY CLERK-RECORDER-ASSESSOR)",
+      "reason": "official action 'Approved and Referred': Passed is right, the continued outcome row is wrong"
+    }
+  ],
+  "cards": [
+    {
+      "id": "a826f7e2-01dc-4644-8b32-055e1bae72c0",
+      "jurisdiction": "san-francisco",
+      "agendaItem": "Proposed Annual Salary Ordinance enumerating positions in the Proposed Budget and Appropriation Ordinance for the Airport Commission, City Planning Department, Child Support Services, Building Inspection, Environment, Public Library, Law Library, Municipal Transportation Agency, Board of Appeals, Port, Public Utilities Commission, Retirement System, and Rent Arbitration Board as of May 1, 2026, for Fiscal Years (FYs) 2026-2027 and 2027-2028.",
+      "meetingDate": "2026-05-20",
+      "officialAction": "CONTINUED TO CALL OF THE CHAIR"
+    },
+    {
+      "id": "22aa3ca3-ba40-4338-85d5-eb0908ed4cda",
+      "jurisdiction": "san-francisco",
+      "agendaItem": "Proposed Budget and Appropriation Ordinance appropriating all estimated receipts and all estimated expenditures for the Airport Commission, Board of Appeals, Department of Building Inspection, City Planning Department, Child Support Services, Department of the Environment, Law Library, Municipal Transportation Agency, Port, Public Library, San Francisco Public Utilities Commission, Rent Arbitration Board, and Retirement System as of May 1, 2026, for Fiscal Years (FYs) 2026-2027 and 2027-2028.",
+      "meetingDate": "2026-05-20",
+      "officialAction": "CONTINUED TO CALL OF THE CHAIR"
+    },
+    {
+      "id": "5f3f2e9e-c88b-40d1-93eb-915cd0d75814",
+      "jurisdiction": "san-francisco",
+      "agendaItem": "Grant for Transgender District placemaking banners",
+      "meetingDate": "2026-05-27",
+      "officialAction": "CONTINUED"
+    },
+    {
+      "id": "48e70fd8-0c56-486c-bacc-09fb690bd8b6",
+      "jurisdiction": "san-francisco",
+      "agendaItem": "Lease $1 property for youth services at 1050 McAllister",
+      "meetingDate": "2026-05-27",
+      "officialAction": "CONTINUED TO CALL OF THE CHAIR"
+    },
+    {
+      "id": "2269870e-9bd2-445a-8286-6984060af666",
+      "jurisdiction": "san-francisco",
+      "agendaItem": "Ordinance amending the Municipal Elections Code to increase the filing fee and per-word fee for paid ballot arguments.",
+      "meetingDate": "2026-06-17",
+      "officialAction": "TABLED"
+    },
+    {
+      "id": "48dd6f13-5e7f-4504-9446-f2a1f0aa703d",
+      "jurisdiction": "san-francisco",
+      "agendaItem": "Ordinance amending the Municipal Elections Code to remove the requirement that the Department of Elections publish the legal text of ballot measures in the Voter Information Pamphlet sent to voters before each election, and to allow the Director of Elections to determine the format of the Voter Information Pamphlet without the Ballot Simplification Committee's approval.",
+      "meetingDate": "2026-06-17",
+      "officialAction": "CONTINUED TO CALL OF THE CHAIR"
+    },
+    {
+      "id": "4d381591-fc38-4336-a0d4-8c4d926ad817",
+      "jurisdiction": "san-francisco",
+      "agendaItem": "Charter Amendment (First Draft) to amend the Charter of the City and County of San Francisco to authorize the establishment of a Municipal Finance Corporation and Public Bank as nonprofit corporations, and to set forth the mission, principles, and governance structure of those corporations; at an election to be held on November 3, 2026.",
+      "meetingDate": "2026-06-30",
+      "officialAction": "CONTINUED"
+    },
+    {
+      "id": "325296d8-72fc-4b50-9c67-12294bffed6a",
+      "jurisdiction": "san-francisco",
+      "agendaItem": "Ordinance amending the Administrative, Environment, Health, Labor and Employment, Park, Planning, Police, Public Works, Subdivision, Transportation, and Building Inspection Commission Codes to modify numerous reporting requirements, including those related to 1) value of City-owned parcels, 2) code enforcement violations, 3) updates to nutrition standards and guidelines, 4) rental of City vehicles, 5) revenue recovery for damage to City property, 6) representations of women on City property, 7) the Commission on Disability and Aging, 8) meetings of the State Legislation Committee, 9) the City records center, 10) claims to the Bureau of Delinquent Revenue Collection, 11) the District Attorney State Forfeiture Fund, 12) the Food Empowerment Market Fund, 13) the Infant and Toddler Early Learning Scholarship Fund, 14) the Low Carbon Fuel Standard Credits Sales Fund, 15) the Mayor’s Home Ownership Assistance Loan Fund, 16) the Mayor’s Housing Programs Fees Fund, 17) the Public Health Environment Enforcement Fund, 18) Proposition 1B Local Street and Road Improvement Funds, 19) the Communit",
+      "meetingDate": "2026-06-30",
+      "officialAction": "CONTINUED ON FIRST READING"
+    },
+    {
+      "id": "b4829740-410c-4864-9452-600ed93a1558",
+      "jurisdiction": "san-francisco",
+      "agendaItem": "Appoint Vanessa Hartigan to Port Commission",
+      "meetingDate": "2026-07-06",
+      "officialAction": "CONTINUED TO CALL OF THE CHAIR"
+    },
+    {
+      "id": "f641ea81-8100-4a2b-8ade-871a74899647",
+      "jurisdiction": "san-francisco",
+      "agendaItem": "Charter Amendment (Second Draft) to amend the Charter of the City and County of San Francisco by 1) requiring or authorizing the Board of Supervisors to amend specified initiative ordinances; 2) transferring from the Charter to the Municipal Code certain commissions and advisory bodies, in some cases with modified functions; 3) requiring that the Commission Streamlining Task Force be convened every ten years; 4) removing the general requirements that boards and commissions develop and keep an annual statement of purpose, appoint an executive secretary, and prepare an annual report; 5) changing the membership qualifications, composition, and member selection process for certain bodies; 6) eliminating, consolidating, and changing the functions and authorities of certain bodies; 7) changing the planning and reporting schedule of the Department of Children, Youth, and Their Families (“DCYF”) and related policy bodies, and changing the names but not the functions of those related policy bodies; 8) specifying that elected members of the Retirement Board, Health Service Board, and Retiree H",
+      "meetingDate": "2026-07-07",
+      "officialAction": "CONTINUED"
+    },
+    {
+      "id": "b170073e-1094-4f1b-9ffe-4f2386e9da12",
+      "jurisdiction": "san-francisco",
+      "agendaItem": "Charter Amendment (Second Draft) to amend the Charter of the City and County of San Francisco to increase the amount of funding the City must appropriate to the Housing Trust Fund each fiscal year that is used for the creation, acquisition, and rehabilitation of affordable rental and ownership housing, for downpayment loans and housing stabilization for certain households, and for housing-related infrastructure; provide for a temporary freeze and temporary reduction in the annual appropriation to the Housing Trust Fund under certain circumstances; extend the sunset date of the Housing Trust Fund from July 1, 2043 to July 1, 2058; and delete obsolete provisions; at an election to be held on November 3, 2026.",
+      "meetingDate": "2026-07-07",
+      "officialAction": "CONTINUED"
+    },
+    {
+      "id": "fbaf4ce3-3ee9-4419-9db9-0d4083145881",
+      "jurisdiction": "san-francisco",
+      "agendaItem": "Annual Salary Ordinance enumerating positions in the Annual Budget and Appropriation Ordinance for the Fiscal Years (FYs) ending June 30, 2027, and June 30, 2028, continuing, creating, or establishing these positions; enumerating and including therein all positions created by Charter or State law for which compensations are paid from City and County funds and appropriated in the Annual Appropriation Ordinance; authorizing appointments or continuation of appointments thereto; specifying and fixing the compensations and work schedules thereof; and authorizing appointments to temporary positions and fixing compensations therefore.",
+      "meetingDate": "2026-07-14",
+      "officialAction": "CONTINUED ON FIRST READING"
+    },
+    {
+      "id": "b5e38b61-8f9b-4536-afe2-c55ae93894f1",
+      "jurisdiction": "san-francisco",
+      "agendaItem": "Ordinance adopting the Neighborhood Beautification and Graffiti Clean-up Fund Tax designation ceiling for tax year 2026.",
+      "meetingDate": "2026-07-14",
+      "officialAction": "CONTINUED ON FIRST READING"
+    },
+    {
+      "id": "efd00326-946e-4f7c-b81a-21ed633a0956",
+      "jurisdiction": "san-francisco",
+      "agendaItem": "Ordinance amending the Administrative Code to authorize the City Administrator to pause, reduce, or return the annual contributions by the departments that contract for Public Works under Administrative Code Chapter 6 to the San Francisco Self-Insurance Surety Bond Fund.",
+      "meetingDate": "2026-07-14",
+      "officialAction": "CONTINUED ON FIRST READING"
+    },
+    {
+      "id": "9a7f9f6a-2efb-45e4-ab31-5bb3e81950c4",
+      "jurisdiction": "san-francisco",
+      "agendaItem": "Ordinance amending the Administrative Code to increase certain utility meter fees and authorize the Controller to annually adjust device fees for weights and measures and utility meters up to the maximum allowable under state law.",
+      "meetingDate": "2026-07-14",
+      "officialAction": "CONTINUED ON FIRST READING"
+    },
+    {
+      "id": "50994081-506e-4cf2-a301-eb59c8ab0762",
+      "jurisdiction": "san-francisco",
+      "agendaItem": "Ordinance amending the Health Code to set patient rates for services provided by the Department of Public Health for Fiscal Years 2026-2027 and 2027-2028.",
+      "meetingDate": "2026-07-14",
+      "officialAction": "CONTINUED ON FIRST READING"
+    },
+    {
+      "id": "ff4e5f87-6dd4-4296-8cc6-77de2bc31198",
+      "jurisdiction": "san-francisco",
+      "agendaItem": "Ordinance modifying the baseline funding requirements for early care and education programs in Fiscal Years (FYs) 2026-2027 and 2027-2028, to enable the City to use the interest earned from the Early Care and Education Commercial Rents Tax for those baseline programs.",
+      "meetingDate": "2026-07-14",
+      "officialAction": "CONTINUED ON FIRST READING"
+    },
+    {
+      "id": "f55a53f5-ca76-4b01-8335-ce0be16f4c62",
+      "jurisdiction": "san-francisco",
+      "agendaItem": "Ordinance temporarily suspending the cap on the use of Homelessness Gross Receipts Tax revenues to fund short-term rental subsidies; and finding that temporarily allowing for increased expenditures on short-term rental subsidies will further the purposes of the Our City, Our Home Fund pursuant to Business and Tax Regulations Code, Section 2811.",
+      "meetingDate": "2026-07-14",
+      "officialAction": "CONTINUED ON FIRST READING"
+    },
+    {
+      "id": "ab3b446e-81e8-44e3-8e0b-d820f1f840f2",
+      "jurisdiction": "san-francisco",
+      "agendaItem": "Resolution approving the Fiscal Year (FY) 2026-2027 Budget of the Office of Community Investment and Infrastructure operating as the Successor Agency to the Redevelopment Agency of the City and County of San Francisco (\"OCII\" or \"Successor Agency\"); and approving the Issuance by OCII of bonds in an aggregate principal amount not to exceed $275,000,000 for the purpose of financing a portion of OCll's enforceable obligations.",
+      "meetingDate": "2026-07-14",
+      "officialAction": "CONTINUED"
+    },
+    {
+      "id": "ae3759ee-9ccf-4415-a2dc-1c003192816d",
+      "jurisdiction": "san-francisco",
+      "agendaItem": "Resolution approving the Fiscal Years (FYs) 2026-2027 and 2027-2028 Expenditure Plan for the Department of Homelessness and Supportive Housing Fund.",
+      "meetingDate": "2026-07-14",
+      "officialAction": "CONTINUED"
+    },
+    {
+      "id": "33e2b240-de10-4a91-bc78-15c0d7f7a0a2",
+      "jurisdiction": "san-francisco",
+      "agendaItem": "Resolution authorizing the Recreation and Park Department to issue an amended permit allowing Another Planet Entertainment to hold ticketed concerts at the Golden Gate Park Polo Field, to take place on the Friday, Saturday, and Sunday either following or preceding the Outside Lands Festival in 2027, 2028 and 2029, in exchange for a minimum permit fee of $1,530,000 per year for two-day events and $2,295,000 per year for three-day events through 2029, and with options to extend the permit until 2035 and with increased minimum permit fees during any such extensions; affirming a categorical exemption under the California Environmental Quality Act; and authorizing the Recreation and Park Department General Manager to enter into amendments or modifications to the permit that do not materially increase the obligations or liabilities to the City and are necessary to effectuate the purposes of the permit or this Resolution.",
+      "meetingDate": "2026-07-14",
+      "officialAction": "CONTINUED"
+    },
+    {
+      "id": "5247fc13-4d9b-41fb-8d33-666b9e8343f5",
+      "jurisdiction": "san-francisco",
+      "agendaItem": "Resolution authorizing the San Francisco Public Library to accept and expend a grant in the amount of up to $1,500,000 of in-kind gifts, services, and cash monies from the Friends of the San Francisco Public Library for direct support for the Chinatown Branch Renovation Capital Project within the period of Fiscal Years (FY) 2026-2027 through 2029-2030.",
+      "meetingDate": "2026-07-14",
+      "officialAction": "CONTINUED"
+    },
+    {
+      "id": "adf84729-ecdb-4f5b-8141-994124177c53",
+      "jurisdiction": "san-francisco",
+      "agendaItem": "Resolution authorizing the acceptance and expenditure of Recurring State grant funds by the San Francisco Department of Public Health for Fiscal Year (FY) 2026-2027.",
+      "meetingDate": "2026-07-14",
+      "officialAction": "CONTINUED"
+    },
+    {
+      "id": "c71474a3-d6a5-4e7a-bc40-9a5538821389",
+      "jurisdiction": "san-francisco",
+      "agendaItem": "Resolution concurring with the Controller's certification that department services can be performed by private contractor for a lower cost than similar work performed by City and County employees, for Protective Services (Adult Probation) and Security Services (Department of Public Health).",
+      "meetingDate": "2026-07-14",
+      "officialAction": "CONTINUED"
+    },
+    {
+      "id": "47f6ab79-cd46-4ae6-8f77-5fb476aa2d2f",
+      "jurisdiction": "san-francisco",
+      "agendaItem": "Resolution concurring with the Controller's certification that department services previously approved can be performed by private contractor for a lower cost than similar work performed by City and County employees, for the following services: Budget and Legislative Analyst Services (Board of Supervisors); Fleet Security Services, Real Estate Division Custodial Services, Real Estate Division Security Services, Convention Facilities Management (General Services Agency-Administrative Services); Security Services (Department of Public Works); Security Services (Homelessness and Supportive Housing); Security Services (Human Services Agency); Food Services at County Jails (Sheriff's Department); Assembly of Vote by Mail Services (Department of Elections); and Security Services (Mayor's Office of Housing and Community Development).",
+      "meetingDate": "2026-07-14",
+      "officialAction": "CONTINUED"
+    },
+    {
+      "id": "58a33bb5-9f77-42d1-a737-7a4527483b76",
+      "jurisdiction": "san-francisco",
+      "agendaItem": "Resolution concurring with the Controller's establishment of the Consumer Price Index for 2026, and adjusting the Access Line Tax by the same rate.",
+      "meetingDate": "2026-07-14",
+      "officialAction": "CONTINUED"
+    },
+    {
+      "id": "0eedfabd-fe77-4651-9bc8-869b4585102f",
+      "jurisdiction": "san-francisco",
+      "agendaItem": "Amend rules on candidate disclosure for retirement board elections",
+      "meetingDate": "2026-07-16",
+      "officialAction": "CONTINUED TO CALL OF THE CHAIR"
+    },
+    {
+      "id": "c797f85b-374d-4ebd-b446-a1c9637ae97c",
+      "jurisdiction": "san-francisco",
+      "agendaItem": "Require campaign consultants to disclose spending info",
+      "meetingDate": "2026-07-16",
+      "officialAction": "CONTINUED TO CALL OF THE CHAIR"
+    },
+    {
+      "id": "4d246228-4cad-4729-9774-a29527577315",
+      "jurisdiction": "san-francisco",
+      "agendaItem": "Ordinance amending the Landmark Designation for Landmark No. 307, the Turk and Taylor Streets Intersection together with defined portions of 101 Taylor Street, Assessor’s Parcel Block No. 0339, Lot No. 003 (known as the “Site of the Compton’s Cafeteria Riot”), under Article 10 of the Planning Code, to include the entire building at 101-121 Taylor Street and to expand the period of significance; affirming the Planning Department’s determination under the California Environmental Quality Act; and making public necessity, convenience, and welfare findings under Planning Code, Section 302, and findings of consistency with the General Plan, and the eight priority policies of Planning Code, Section 101.1.",
+      "meetingDate": "2026-07-27",
+      "officialAction": "CONTINUED TO CALL OF THE CHAIR"
+    },
+    {
+      "id": "d752044f-07b0-41e8-b783-2850e5eb1c8f",
+      "jurisdiction": "san-francisco",
+      "agendaItem": "Hearing to discuss the OpenGov contract awarded by the Mayor's Office and the procurement process followed by Mayor's Office; and requesting the Mayor's Office, Planning Department, Department of Technology, Office of the City Administrator, Civil Service Commission, Public Works, Department of Building Inspection, and Office of the Budget and Legislative Analyst to report.",
+      "meetingDate": "2026-09-02",
+      "officialAction": "CONTINUED TO CALL OF THE CHAIR"
+    },
+    {
+      "id": "c308dbd1-8253-4f43-9876-ce7fcedc9ba2",
+      "jurisdiction": "san-francisco",
+      "agendaItem": "Ordinance amending the Police Code to prohibit the retail sale of nitrous oxide, with exceptions for medical or dental procedures, research and development, manufacturing or industrial operations, and food-product purposes; make violations of the prohibition an infraction or misdemeanor, subject to imprisonment and or fine; authorize the Director of Public Health to enforce the prohibition; and make violations of the prohibition a public nuisance, subject to administrative fines, civil penalties, and revocation of a tobacco sales permit.",
+      "meetingDate": "2026-09-02",
+      "officialAction": "CONTINUED TO CALL OF THE CHAIR"
+    },
+    {
+      "id": "2fdd1ea5-e822-41c5-8c82-07e0de8f66dd",
+      "jurisdiction": "san-francisco",
+      "agendaItem": "Ordinance adding territory as new project areas to and adopting annexation supplement to the Amended and Restated Infrastructure Financing Plan for City and County of San Francisco Infrastructure and Revitalization Financing District No. 1 (Treasure Island); and determining other matters in connection therewith, as defined herein.",
+      "meetingDate": "2026-09-15",
+      "officialAction": "CONTINUED ON FIRST READING"
+    },
+    {
+      "id": "6d6e5786-212d-4056-9d95-28a48028ed84",
+      "jurisdiction": "san-francisco",
+      "agendaItem": "Resolution declaring results of a special landowner election for City and County of San Francisco Infrastructure and Revitalization Financing District No. 1 (Treasure Island); and determining other matters in connection therewith, as defined herein.",
+      "meetingDate": "2026-09-15",
+      "officialAction": "CONTINUED"
+    },
+    {
+      "id": "a0004308-cd23-42fb-9ac5-31beeb5c0d4c",
+      "jurisdiction": "san-francisco",
+      "agendaItem": "Resolution modifying Resolution No. 7-17 to authorize issuance of bonds for the City and County of San Francisco Infrastructure and Revitalization Financing District No. 1 (Treasure Island) and project areas therein; and determining other matters in connection therewith, as defined herein.",
+      "meetingDate": "2026-09-15",
+      "officialAction": "CONTINUED"
+    },
+    {
+      "id": "84d293f6-860d-40fa-90fc-7e41a53a86b7",
+      "jurisdiction": "san-francisco",
+      "agendaItem": "Motion conditionally reversing the Planning Commission’s certification of the Final Environmental Impact Report prepared for the proposed Pacific Gas and Electric (PG&E) Power Asset Acquisition Project, subject to the adoption of written findings of the Board of Supervisors in support of this determination.",
+      "meetingDate": "2026-09-22",
+      "officialAction": "TABLED"
+    },
+    {
+      "id": "7a1f6aba-bddb-4b56-8012-737c6baeab98",
+      "jurisdiction": "san-francisco",
+      "agendaItem": "Motion directing the Clerk of the Board to prepare findings related to reversing the Planning Commission’s certification of the Final Environmental Impact Report prepared for the proposed Pacific Gas and Electric (PG&E) Power Asset Acquisition Project.",
+      "meetingDate": "2026-09-22",
+      "officialAction": "TABLED"
+    },
+    {
+      "id": "67b686e4-36c1-4c94-b100-9800e4358a57",
+      "jurisdiction": "san-francisco",
+      "agendaItem": "Amended lease for San Francisco Wholesale Produce Market",
+      "meetingDate": "2026-09-23",
+      "officialAction": "CONTINUED"
+    },
+    {
+      "id": "768c4c2f-b84e-410f-97b0-f2087b4ade9c",
+      "jurisdiction": "san-francisco",
+      "agendaItem": "Ordinance amending the Administrative Code to simplify and streamline procedures for local compliance with the California Environmental Quality Act (CEQA), including removing shadow analysis as a specific type of environmental impact, reducing the time to appeal CEQA determinations to the Board of Supervisors from 30 to 15 days, and removing some procedures for environmental documents that are not required by CEQA; to implement recent changes in state law regarding the timing of compliance with CEQA; and affirming the Planning Department’s determination under CEQA.",
+      "meetingDate": "2026-09-28",
+      "officialAction": "CONTINUED TO CALL OF THE CHAIR"
+    },
+    {
+      "id": "5c196e62-c071-4cb5-b264-b6998e5adf4c",
+      "jurisdiction": "san-francisco",
+      "agendaItem": "Continue ordinance removing candidate disclosure rules for Retirement and Health Service Boards",
+      "meetingDate": "2026-09-29",
+      "officialAction": "CONTINUED ON FIRST READING"
+    },
+    {
+      "id": "4d7840a2-a7e5-494b-9d24-0295d6726f64",
+      "jurisdiction": "san-francisco",
+      "agendaItem": "Appointment of Rebeca Castanon to Youth Advisory Committee",
+      "meetingDate": "2026-10-05",
+      "officialAction": "CONTINUED TO CALL OF THE CHAIR"
+    },
+    {
+      "id": "c47553b8-9f29-4009-ad65-e137d885dbdd",
+      "jurisdiction": "san-francisco",
+      "agendaItem": "Motion approving/rejecting the Mayor’s nomination for appointment of Clayton Shelvin III to the Entertainment Commission, for a term ending July 1, 2029.",
+      "meetingDate": "2026-10-19",
+      "officialAction": "CONTINUED TO CALL OF THE CHAIR"
+    },
+    {
+      "id": "bd04d51e-81e5-4c42-8bab-30c0d668beff",
+      "jurisdiction": "san-francisco",
+      "agendaItem": "Resolution 1) approving and authorizing a Loan Purchase Agreement for the purchase of an existing loan in an amount of $20,258,781 for a purchase price not to exceed $20,258,781 from the San Francisco Housing Accelerator Fund (“SFHAF Loan”) related to the acquisition, preservation, and rehabilitation of a 39-unit mixed-use building as 100% affordable housing for low- to moderate-income households, comprised of 35 residential units, including one manager’s unit, and four commercial units, located at 2059-2065 Mission Street (Assessor’s Parcel Block No. 3570, Lot No. 023) (the “Project”); 2) authorizing the assumption of obligations under the SFHAF Loan to disburse an amount not to exceed $2,033,139 to complete rehabilitation and fund reserves of the Project; 3) approving and authorizing an Amended and Restated Loan Agreement with MEDA Small Properties, LLC (“Borrower”) in an amount not to exceed $22,157,500 for a minimum loan term of 40 years (“City Loan Agreement”) to amend and restate the SFHAF Loan and provide permanent financing for the Project after completion of all rehabilitati",
+      "meetingDate": "2026-10-21",
+      "officialAction": "CONTINUED TO CALL OF THE CHAIR"
+    },
+    {
+      "id": "5f6cb09e-d573-4cea-8a30-9bb4f83e395a",
+      "jurisdiction": "san-francisco",
+      "agendaItem": "Amend Planning Code for Landmark Designation Process",
+      "meetingDate": "2026-11-02",
+      "officialAction": "CONTINUED"
+    },
+    {
+      "id": "6b95f7de-8d48-4ccc-878e-5b49b7505e3d",
+      "jurisdiction": "san-francisco",
+      "agendaItem": "Loan for 101 Gough Street affordable housing",
+      "meetingDate": "2026-11-04",
+      "officialAction": "CONTINUED"
+    },
+    {
+      "id": "15c678db-2b75-4cdf-9f29-4da88778e1de",
+      "jurisdiction": "san-francisco",
+      "agendaItem": "Continue discussion on self‑service checkout staffing ordinance",
+      "meetingDate": "2026-11-05",
+      "officialAction": "CONTINUED"
+    },
+    {
+      "id": "9b68f781-4b2d-447e-8d3b-3304e59869b8",
+      "jurisdiction": "san-francisco",
+      "agendaItem": "Eviction ordinance changes for nuisance, damage, and claim limits",
+      "meetingDate": "2026-11-16",
+      "officialAction": "CONTINUED TO CALL OF THE CHAIR"
+    },
+    {
+      "id": "92f32625-a2b2-49b2-b0c3-7da7914da2a4",
+      "jurisdiction": "san-francisco",
+      "agendaItem": "Streamline landmark and historic district process",
+      "meetingDate": "2026-11-16",
+      "officialAction": "CONTINUED TO CALL OF THE CHAIR"
+    },
+    {
+      "id": "0355a1c0-b3c2-45e2-b09f-f62511462391",
+      "jurisdiction": "san-francisco",
+      "agendaItem": "Landmark designation for Brown-Metzger Mansion at 2209 Van Ness Ave",
+      "meetingDate": "2026-11-30",
+      "officialAction": "CONTINUED TO CALL OF THE CHAIR"
+    },
+    {
+      "id": "578103bb-ac2e-482e-8847-db5e02b00412",
+      "jurisdiction": "santa-barbara-county",
+      "agendaItem": "HEARING - Consider recommendations regarding Jeremy and Megan Raff’s Appeal of the Treasurer-Tax Collector’s Transient Occupancy Tax Final Audit Determination, as follows: (EST. TIME: 45 MIN.)\n\na) Consider an appeal of the Treasurer-Tax Collector’s Transient Occupancy Tax final audit determination for Jeremy and Megan Raff. The appeal was filed by Jeremy and Megan Raff; and\n\nb) Consider taking the following actions:\n\ni) Conduct a hearing to consider the appeal of the final determination of Transient Occupancy Tax, interest and penalties assessed by the Treasurer-Tax Collector on Jeremy and Megan Raff in the amount of $65,840.11;\n\nii) Uphold the Treasurer-Tax Collector's final determination and deny the appeal request for the waiver or meaningful reduction of Transient Occupancy Tax, penalties and interest totaling $65,840.11; \n\niii) Deny the appeal request for a payment plan arrangement; \n\niv) Adopt the findings proposed by the Treasurer-Tax Collector; and\n\nv) Determine that the above actions involve government funding mechanisms and/or fiscal activities and are not a project under the California Environmental Quality Act (CEQA), pursuant to Section 15378(b)(4) of the CEQA Guidelines.\n\nCOUNTY EXECUTIVE OFFICER’S RECOMMENDATION: POLICY",
+      "meetingDate": "2026-07-07",
+      "officialAction": "Continued, as follows:"
+    },
+    {
+      "id": "a157fb7d-200f-4c3d-8373-8b912c6fb667",
+      "jurisdiction": "santa-barbara-county",
+      "agendaItem": "HEARING - Consider recommendations regarding amendments to the County Land Use and Development Code (LUDC) (Case No. 24ORD-00028), Article II Coastal Zoning Ordinance (CZO) (Case No. 24ORD-00029), Montecito Land Use and Development Code (MLUDC) (Case No. 24ORD-00030), Comprehensive Plan Land Use Element (Case No. 26GPA-00005), Coastal Land Use Plan (Case No. 26GPA-00006), and Uniform Rules for Agricultural Preserves to adopt the Utility-Scale Solar Project, as follows: (EST. TIME: 1 HR. 30 MIN.)\n\na) Make the required findings for approval, including California Environmental Quality Act (CEQA) findings and Statement of Overriding Considerations;\n\nb) Certify the Utility-Scale Solar Amendments Final Program Environmental Impact Report (PEIR) (County Environmental Document No. 25EIR-00003, State Clearinghouse No. 2024110254), dated December 2025, and adopt the Mitigation Monitoring and Reporting Program;\n\nc) Approve the Utility-Scale Solar Ordinance Amendments Project by taking the following actions:\n\ni) Adopt an Ordinance amending the zoning regulations of the County LUDC (Case No. 24ORD-00028), Section 35-1 of Chapter 35, Zoning, of the Santa Barbara County Code;\n\nii) Adopt an Ordinance amending the zoning regulations of Article II CZO (Case No. 24ORD-00029), of Chapter 35, Zoning, of the Santa Barbara County Code;\n\niii) Adopt an Ordinance amending the zoning regulations of the MLUDC (Case No. 24ORD-00030), Section 35-2 of Chapter 35, Zoning, of the Santa Barbara County Code;\n\niv) Adopt a Resolution amending the Land Use Element of the Comprehensive Plan, Case No. 26GPA-00005; and\n\nv) Adopt a Resolution amending the Coastal Land Use Plan of the Comprehensive Plan, Case No. 26GPA-00006;\n\nd) Adopt a Resolution amending the Uniform Rules for Agricultural Preserves and Farmland Security Zones;\n\ne) Adopt a Resolution authorizing the Planning and Development Department to submit the CZO and Coastal Land Use Plan amendments to the California Coastal Commission (CCC) for review and certification as an amendment to the Santa Barbara County Local Coastal Program; and \n\nf) Direct the Planning and Development Department to transmit the adopted resolution to the Executive Director of the CCC.\n\nCOUNTY EXECUTIVE OFFICER’S RECOMMENATION: APPROVE",
+      "meetingDate": "2026-07-14",
+      "officialAction": "Continued"
+    },
+    {
+      "id": "45721938-ecb1-49bc-a958-b75b46580782",
+      "jurisdiction": "santa-barbara-county",
+      "agendaItem": "Continue streamlining ordinance amendments hearing",
+      "meetingDate": "2026-10-21",
+      "officialAction": "Continued the item to the hearing of October 28, 2026. Ford/Amerikaner Vote: 4-0 (Martinez absent) Appeal process not ap"
+    }
+  ]
+}
