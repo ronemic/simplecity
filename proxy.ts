@@ -1,14 +1,12 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { LOCALE_COOKIE, LOCALES, type Locale } from "@/lib/i18n";
-import { BETA_REQUEST_HEADER, isBetaPath, withoutBetaPrefix } from "@/lib/betaRoutes";
 
 function queryLocale(value: string | null): Locale | null {
   return LOCALES.includes(value as Locale) ? (value as Locale) : null;
 }
 
 export function proxy(request: NextRequest) {
-  const beta = isBetaPath(request.nextUrl.pathname);
-  const pathname = withoutBetaPrefix(request.nextUrl.pathname);
+  const pathname = request.nextUrl.pathname;
   if (
     pathname === "/admin" ||
     pathname.startsWith("/admin/") ||
@@ -44,8 +42,6 @@ export function proxy(request: NextRequest) {
   }
 
   const requestHeaders = new Headers(request.headers);
-  // Derive the theme from the URL, never from a browser-supplied header or cookie.
-  requestHeaders.set(BETA_REQUEST_HEADER, beta ? "1" : "0");
   if (locale) {
     request.cookies.set(LOCALE_COOKIE, locale);
     requestHeaders.set("cookie", request.cookies.toString());
@@ -58,7 +54,6 @@ export function proxy(request: NextRequest) {
       sameSite: "lax"
     });
   }
-  if (beta) response.headers.set("X-Robots-Tag", "noindex, nofollow");
   return response;
 }
 

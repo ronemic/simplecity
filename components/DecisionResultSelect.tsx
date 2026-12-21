@@ -2,7 +2,7 @@
 
 import { Loader2 } from "lucide-react";
 import { useSearchParams } from "next/navigation";
-import { useSitePathname as usePathname, useSiteRouter as useRouter } from "@/components/SiteNavigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useTransition } from "react";
 import { ListboxSelect } from "@/components/ListboxSelect";
 import type { Locale } from "@/lib/i18n";
