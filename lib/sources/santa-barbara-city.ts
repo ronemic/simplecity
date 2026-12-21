@@ -133,28 +133,48 @@ export async function scrapeSantaBarbaraCityMeetings(options: ScrapePortalOption
       ]
     };
   }), options);
-  const selected = typeof options.limit === "number" ? meetings.slice(0, options.limit) : meetings;
-  for (const meeting of selected) {
+  const candidates = typeof options.limit === "number" ? meetings.slice(0, options.limit) : meetings;
+  const selected: typeof candidates = [];
+  const errors: string[] = [];
+  for (const meeting of candidates) {
     if (options.shouldStop?.()) break;
     const agenda = meeting.documents.find((document) => document.type === "Agenda");
-    if (!agenda) continue;
-    const html = await fetchSantaBarbaraCityText(agenda.url, options);
-    agenda.extractedText = plainText(html);
-    agenda.extractionCharacterCount = agenda.extractedText.length;
-    if (agenda.extractedText.length < 200) {
-      throw new Error(`Santa Barbara city agenda is empty: ${agenda.url}`);
+    if (!agenda) {
+      selected.push(meeting);
+      continue;
     }
-    const items = parseSantaBarbaraCityAgendaItems(html, agenda.url,
-      meeting.externalId?.replace(/^.*-/, "") || "unknown");
-    if (items.length > 0 && items.every((item, index) => Number(item.agendaNumber) === index + 1)) {
-      meeting.items = items;
-      meeting.agendaItemInventoryComplete = true;
+    try {
+      const html = await fetchSantaBarbaraCityText(agenda.url, options);
+      agenda.extractedText = plainText(html);
+      agenda.extractionCharacterCount = agenda.extractedText.length;
+      if (agenda.extractedText.length < 200) {
+        throw new Error(`Santa Barbara city agenda is empty: ${agenda.url}`);
+      }
+      const items = parseSantaBarbaraCityAgendaItems(html, agenda.url,
+        meeting.externalId?.replace(/^.*-/, "") || "unknown");
+      if (items.length > 0 && items.every((item, index) => Number(item.agendaNumber) === index + 1)) {
+        meeting.items = items;
+        meeting.agendaItemInventoryComplete = true;
+      }
+      selected.push(meeting);
+    } catch (error) {
+      // One unreadable agenda must not discard every other meeting. The meeting
+      // is left out (and so left unchanged in storage); the wording matches the
+      // results-coverage gate so a gated run still fails.
+      const reason = error instanceof Error ? error.message : String(error);
+      const message = `Agenda ingestion incomplete for ${meeting.title} (${meeting.dateText}): the Santa Barbara city agenda could not be read and the meeting was left unchanged: ${reason}`;
+      errors.push(message);
+      options.log?.(message);
     }
+  }
+  if (!selected.length && errors.length) {
+    throw new Error(`Santa Barbara city could not read any agenda in the window. ${errors.join(" ")}`);
   }
   const upcoming = selected.filter((meeting) => meeting.status === "Upcoming").length;
   return {
     source, scrapedAt: new Date().toISOString(), totalMeetingCount: selected.length,
     currentAndUpcomingCount: upcoming, archivedCount: selected.length - upcoming,
-    meetings: selected
+    meetings: selected,
+    ...(errors.length ? { errors } : {})
   };
 }

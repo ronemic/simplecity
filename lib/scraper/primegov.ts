@@ -838,7 +838,9 @@ export function buildDownloadFilename(meeting: PrimeGovMeeting, docType: string,
     meeting.dateText ? slugify(meeting.dateText) : "no-date",
     slugify(meeting.title || "untitled-meeting"),
     slugify(docType),
-    documentId
+    // documentId comes from scraped, URL-decoded query values; keep it to safe
+    // filename characters so it can never add path segments.
+    documentId.replace(/[^A-Za-z0-9_-]+/g, "-")
   ]
     .filter(Boolean)
     .join("__");

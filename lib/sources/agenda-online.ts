@@ -232,6 +232,9 @@ export async function downloadLaserficheMinutes(
                 )
               }))
           ]);
+          // If the click below throws, nothing awaits this race; keep its later
+          // rejection from becoming an unhandled rejection that ends the process.
+          generatedPdf.catch(() => undefined);
           await page.locator("#PdfDialog_download").click();
           const generated = await generatedPdf;
           const filename = `${slugify(meeting.externalId || meeting.title)}__minutes__${slugify(document.label)}.pdf`;
