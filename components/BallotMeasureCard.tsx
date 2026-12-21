@@ -88,11 +88,11 @@ export function BallotMeasureCard({
             {points[0]}
           </p>
           <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm font-semibold text-black/[0.62]">
-            <span className="status-chip border-[#f0c75e] bg-[#fff9e9] text-[#a54f00]">
+            <span className="status-chip border-[#f0c75e] dark:border-[#6a5a2e] bg-[#fff9e9] dark:bg-[#333127] text-[#a54f00] dark:text-[#f0c094]">
               {es ? "Votación el 3 de nov." : "Vote Nov 3"}
             </span>
             <span className="inline-flex items-center gap-1.5 sm:hidden">
-              <CalendarDays aria-hidden className="h-4 w-4 text-[#42677f]" />
+              <CalendarDays aria-hidden className="h-4 w-4 text-[#42677f] dark:text-[#aec6d5]" />
               {electionDay}
             </span>
             {topic && TopicIcon ? (
@@ -106,12 +106,12 @@ export function BallotMeasureCard({
             {threshold ? <span>{threshold}</span> : null}
           </div>
           {scopeNote ? (
-            <p className="mt-2 text-sm font-semibold text-[#8e452e]">{scopeNote}</p>
+            <p className="mt-2 text-sm font-semibold text-[#8e452e] dark:text-[#e1b2a3]">{scopeNote}</p>
           ) : null}
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center gap-2 border-t border-black/[0.07] bg-[#fbfcfd] px-4 py-3 sm:px-5">
+      <div className="flex flex-wrap items-center gap-2 border-t border-black/[0.07] bg-[#fbfcfd] dark:bg-[#222c38] px-4 py-3 sm:px-5">
         <a href={officialUrl} target="_blank" rel="noreferrer" className="action-link">
           {officialLabel}
           <ExternalLink aria-hidden className="h-4 w-4" />
@@ -133,7 +133,7 @@ export function BallotMeasureCard({
       </div>
 
       {open ? (
-        <div className="border-t border-black/10 bg-[#f8fafb] px-5 py-5 sm:px-6">
+        <div className="border-t border-black/10 bg-surface-muted px-5 py-5 sm:px-6">
           <div className="grid gap-6 text-sm leading-6 text-black/75 lg:grid-cols-[1fr_1fr_1.15fr]">
             <section>
               <p className="text-xs font-black uppercase text-civic">{t(locale, "whatIsHappening")}</p>
@@ -165,7 +165,7 @@ export function BallotMeasureCard({
 
             {cost || debate ? (
               <section>
-                <p className="text-xs font-black uppercase text-[#8e452e]">
+                <p className="text-xs font-black uppercase text-[#8e452e] dark:text-[#e1b2a3]">
                   {es ? "Costo y debate" : "Cost and debate"}
                 </p>
                 <div className="mt-2 grid gap-3">

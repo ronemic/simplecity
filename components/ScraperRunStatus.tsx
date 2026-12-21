@@ -76,7 +76,7 @@ export function ScraperRunStatus({ jurisdiction = "san-mateo" }: { jurisdiction?
         <p
           className={cn(
             "mt-4 whitespace-pre-wrap rounded-lg p-4 text-sm leading-6",
-            hasIssue ? "border border-clay/25 bg-clay/10 text-[#7a2f1d]" : "bg-black/5 text-black/75"
+            hasIssue ? "border border-clay/25 bg-clay/10 text-[#7a2f1d] dark:text-[#e7ab9c]" : "bg-black/5 text-black/75"
           )}
         >
           {message}

@@ -86,7 +86,7 @@ function AreaOption({
       className={`flex min-h-10 cursor-pointer items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-bold ring-1 transition ${
         checked
           ? "bg-civic/10 text-civic ring-civic/35"
-          : "bg-white text-ink ring-black/[0.08] hover:bg-[#f8fbff] hover:ring-civic/25"
+          : "bg-surface text-ink ring-black/[0.08] hover:bg-[#f8fbff] dark:hover:bg-[#1c2a3e] hover:ring-civic/25"
       }`}
     >
       <input
@@ -308,8 +308,8 @@ export function SubscribeForm({
         <div
           className={`rounded-lg border px-4 py-3 text-sm font-bold ${
             status === "success"
-              ? "border-[#9fc6b2] bg-[#f1fbf4] text-[#24613c]"
-              : "border-[#e5b6b3] bg-[#fff1f0] text-[#9f2a20]"
+              ? "border-[#9fc6b2] dark:border-[#3c574f] bg-[#f1fbf4] dark:bg-[#1e352f] text-[#24613c] dark:text-[#a6debc]"
+              : "border-[#e5b6b3] dark:border-[#603638] bg-[#fff1f0] dark:bg-[#332227] text-[#9f2a20] dark:text-[#eaa099]"
           }`}
           role="status"
         >
@@ -340,7 +340,7 @@ export function SubscribeForm({
           </span>
         </div>
 
-        <div className="flex min-h-11 flex-wrap items-center gap-2 rounded-lg bg-[#f6f8fa] px-3 py-2">
+        <div className="flex min-h-11 flex-wrap items-center gap-2 rounded-lg bg-[#f6f8fa] dark:bg-[#232c37] px-3 py-2">
           <span className="sr-only">{t(locale, "subscribeYourAreas")}</span>
           {selectedJurisdictions.length === 0 ? (
             <span className="text-sm font-semibold text-black/60">
@@ -350,7 +350,7 @@ export function SubscribeForm({
             <>
               {selectedJurisdictions.map((value) => (
                 <button
-                  className="inline-flex items-center gap-1.5 rounded-full bg-white py-1 pl-3 pr-2 text-sm font-bold text-civic ring-1 ring-civic/30 transition hover:bg-civic/10"
+                  className="inline-flex items-center gap-1.5 rounded-full bg-surface py-1 pl-3 pr-2 text-sm font-bold text-civic ring-1 ring-civic/30 transition hover:bg-civic/10"
                   key={value}
                   onClick={() => toggleJurisdiction(value)}
                   type="button"
@@ -428,7 +428,7 @@ export function SubscribeForm({
 
               return (
                 <section
-                  className={`rounded-lg border bg-white ${
+                  className={`rounded-lg border bg-surface ${
                     selectedCount > 0 ? "border-civic/35" : "border-black/[0.09]"
                   }`}
                   key={group.county.value}

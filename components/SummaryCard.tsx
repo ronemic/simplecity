@@ -147,7 +147,7 @@ export function statusSummary(
   if (status === "Cancelled" || status === "Canceled" || card.meetings?.status === "Cancelled") {
     return {
       label: t(locale, "meetingCanceled"),
-      className: "border-[#e5b6b3] bg-[#fff1f0] text-[#9f2a20]",
+      className: "border-[#e5b6b3] dark:border-[#603638] bg-[#fff1f0] dark:bg-[#332227] text-[#9f2a20] dark:text-[#eaa099]",
       icon: null
     };
   }
@@ -157,7 +157,7 @@ export function statusSummary(
       label: advisory
         ? locale === "es" ? "Esperando recomendación oficial" : "Awaiting official recommendation"
         : locale === "es" ? "Esperando resultado oficial" : "Awaiting official result",
-      className: "border-[#aabce6] bg-[#eef2ff] text-[#354f9b]",
+      className: "border-[#aabce6] dark:border-[#2e416a] bg-[#eef2ff] dark:bg-[#1c263e] text-[#354f9b] dark:text-[#a4b3e0]",
       icon: Hourglass
     };
   }
@@ -178,7 +178,7 @@ export function statusSummary(
             : locale === "es"
               ? `Reunión ${compactMeetingDate}`
               : `Meeting ${compactMeetingDate}`,
-      className: "border-[#f0c75e] bg-[#fff9e9] text-[#a54f00]",
+      className: "border-[#f0c75e] dark:border-[#6a5a2e] bg-[#fff9e9] dark:bg-[#333127] text-[#a54f00] dark:text-[#f0c094]",
       icon: null
     };
   }
@@ -186,7 +186,7 @@ export function statusSummary(
   if (status === "Information only") {
     return {
       label: statusLabel(locale, "Info only"),
-      className: "border-[#92dfaa] bg-[#effbf3] text-[#16743b]",
+      className: "border-[#92dfaa] dark:border-[#2e6546] bg-[#effbf3] dark:bg-[#1e352f] text-[#16743b] dark:text-[#98ebb9]",
       icon: null
     };
   }
@@ -194,7 +194,7 @@ export function statusSummary(
   if (status === "Routine approval") {
     return {
       label: statusLabel(locale, status),
-      className: "border-[#c6cbd8] bg-[#f4f5f8] text-[#4b5367]",
+      className: "border-[#c6cbd8] dark:border-[#3f4759] bg-[#f4f5f8] dark:bg-[#242a36] text-[#4b5367] dark:text-[#b8becb]",
       icon: null
     };
   }
@@ -225,14 +225,14 @@ export function commentSummary(
   if (commentDeadline) {
     return {
       label: `${t(locale, "commentDeadline")} ${formatCompactDisplayDate(commentDeadline.value, undefined, locale)}`,
-      className: "border-[#e7ba6a] bg-[#fff7e8] text-[#7a4808]",
+      className: "border-[#e7ba6a] dark:border-[#6a552e] bg-[#fff7e8] dark:bg-[#332f27] text-[#7a4808] dark:text-[#f0c794]",
       icon: Clock
     };
   }
   if (hasCommentOption) {
     return {
       label: locale === "es" ? "Abierto a comentarios" : "Open for comment",
-      className: "border-[#9fc6b2] bg-[#f1fbf4] text-[#24613c]",
+      className: "border-[#9fc6b2] dark:border-[#3c574f] bg-[#f1fbf4] dark:bg-[#1e352f] text-[#24613c] dark:text-[#a6debc]",
       icon: MessageSquare
     };
   }
@@ -378,7 +378,7 @@ export function SummaryCard({
             <span aria-hidden className="h-1 w-1 rounded-full bg-black/25" />
             <span><HighlightedText text={cardJurisdictionLabel} query={highlight} /></span>
             {isAdvisoryPlanningCard ? (
-              <span className="rounded-full border border-[#b8a06a] bg-[#fff8e7] px-2 py-0.5 text-[0.68rem] font-black uppercase tracking-[0.06em] text-[#765514]">
+              <span className="rounded-full border border-[#b8a06a] dark:border-[#59523f] bg-[#fff8e7] dark:bg-[#333027] px-2 py-0.5 text-[0.68rem] font-black uppercase tracking-[0.06em] text-[#765514] dark:text-[#edd096]">
                 {locale === "es" ? "Órgano asesor" : "Advisory body"}
               </span>
             ) : null}
@@ -406,7 +406,7 @@ export function SummaryCard({
           ) : null}
           <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm font-semibold text-black/[0.62]">
             {fallbackInfo ? (
-              <span className="status-chip border-[#d9a34b] bg-[#fff7e8] text-[#794707]">
+              <span className="status-chip border-[#d9a34b] dark:border-[#685330] bg-[#fff7e8] dark:bg-[#332f27] text-[#794707] dark:text-[#f0c794]">
                 <Info aria-hidden className="h-3.5 w-3.5" />
                 {fallbackInfo.label}
               </span>
@@ -423,7 +423,7 @@ export function SummaryCard({
             ) : null}
             {/* Phones drop the date tile for width, so the date rides here. */}
             <span className={cn("inline-flex items-center gap-1.5", dateParts && "sm:hidden")}>
-                <CalendarDays aria-hidden className="h-4 w-4 text-[#42677f]" />
+                <CalendarDays aria-hidden className="h-4 w-4 text-[#42677f] dark:text-[#aec6d5]" />
                 <HighlightedText text={compactMeetingDate} query={highlight} />
               </span>
             <span className="inline-flex items-center gap-1.5">
@@ -444,7 +444,7 @@ export function SummaryCard({
 
       <div
         className={cn(
-          "flex flex-wrap items-center gap-2 border-t border-black/[0.07] bg-[#fbfcfd] px-4 py-2.5 sm:px-5",
+          "flex flex-wrap items-center gap-2 border-t border-black/[0.07] bg-[#fbfcfd] dark:bg-[#222c38] px-4 py-2.5 sm:px-5",
           isSharePresentation && "px-6 sm:px-8",
         )}
       >
@@ -484,7 +484,7 @@ export function SummaryCard({
       {showDetails ? (
         <div
           className={cn(
-            "border-t border-black/10 bg-[#f8fafb] px-5 py-5 [container-type:inline-size] sm:px-6",
+            "border-t border-black/10 bg-surface-muted px-5 py-5 [container-type:inline-size] sm:px-6",
             isSharePresentation && "px-6 py-7 sm:px-8 sm:py-8"
           )}
         >
@@ -551,7 +551,7 @@ export function SummaryCard({
               </section>
 
               <section>
-                <p className="text-xs font-black uppercase text-[#8e452e]">{t(locale, "howToAct")}</p>
+                <p className="text-xs font-black uppercase text-[#8e452e] dark:text-[#e1b2a3]">{t(locale, "howToAct")}</p>
                 <div className="mt-2 grid gap-3">
                   <p>
                     <span className="font-bold text-ink">{locale === "es" ? "Asistir: " : "Attend: "}</span>

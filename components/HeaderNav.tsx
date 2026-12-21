@@ -27,6 +27,7 @@ import {
   t
 } from "@/lib/i18n";
 import { cn } from "@/lib/utils/cn";
+import { ThemeToggle } from "@/components/ThemeToggle";
 
 const nav = [
   { href: "/decisions", labelKey: "decisions" },
@@ -46,9 +47,12 @@ const nav = [
 // logo, and the page links plus the Subscribe button are pushed right. Mobile
 // keeps the stacked menu, so these are all md: overrides.
 const desktopPickerTrigger =
-  "md:min-h-10 md:w-auto md:max-w-full md:bg-white";
+  "md:min-h-10 md:w-auto md:max-w-full md:bg-surface";
 const desktopCta =
-  "md:ml-1 md:min-h-10 md:rounded-lg md:bg-civic md:px-3.5 md:font-bold md:text-white md:shadow-sm md:after:hidden md:hover:bg-[#1d4d92] md:hover:text-white lg:px-3.5";
+  "md:ml-1 md:min-h-10 md:rounded-lg md:bg-civic md:px-3.5 md:font-bold md:text-on-civic md:shadow-sm md:after:hidden md:hover:bg-civic-hover md:hover:text-on-civic lg:px-3.5";
+
+// Beside the mobile Menu button; last in the row on desktop, after Subscribe.
+const themeToggleClasses = "md:order-last md:ml-2";
 
 function navItemClasses(item: (typeof nav)[number], isFirstLink: boolean) {
   return cn(
@@ -264,10 +268,11 @@ export function HeaderNav({
       aria-label={t(selectedLocale, "primaryNavigation")}
       className="contents text-sm font-semibold text-ink md:flex md:min-w-0 md:flex-1"
     >
+      <ThemeToggle locale={selectedLocale} className={themeToggleClasses} />
       <button
         aria-controls="mobile-primary-navigation"
         aria-expanded={isMobileMenuOpen}
-        className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-black/15 bg-white px-3 py-2 font-bold shadow-sm transition hover:border-civic/30 focus-visible:focus-ring md:hidden"
+        className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-black/15 bg-surface px-3 py-2 font-bold shadow-sm transition hover:border-civic/30 focus-visible:focus-ring md:hidden"
         onClick={() => {
           setIsMobileMenuOpen((isOpen) => !isOpen);
           setIsJurisdictionMenuOpen(false);
@@ -299,7 +304,7 @@ export function HeaderNav({
                   : "overflow-hidden"
               }`
             : "pointer-events-none invisible mt-0 max-h-0 -translate-y-2 overflow-hidden opacity-0"
-        } col-span-2 grid min-h-0 w-full grid-cols-5 items-center gap-1 transition-[max-height,margin,opacity,transform,visibility] duration-200 ease-out md:pointer-events-auto md:visible md:mt-0 md:flex md:max-h-none md:min-w-0 md:flex-1 md:translate-y-0 md:items-center md:gap-1 md:overflow-visible md:opacity-100`}
+        } col-span-3 grid min-h-0 w-full grid-cols-5 items-center gap-1 transition-[max-height,margin,opacity,transform,visibility] duration-200 ease-out md:pointer-events-auto md:visible md:mt-0 md:flex md:max-h-none md:min-w-0 md:flex-1 md:translate-y-0 md:items-center md:gap-1 md:overflow-visible md:opacity-100`}
         id="mobile-primary-navigation"
       >
       <div ref={jurisdictionMenuRef} className="relative col-span-5 md:order-1 md:ml-2 md:min-w-0 md:max-w-[11rem] lg:ml-4 lg:max-w-[15rem]">
@@ -499,7 +504,7 @@ function JurisdictionMenu({
   return (
     <div className="menu-popover md:w-72">
       <div className="border-b border-black/10 px-2 pb-2 pt-1">
-        <label className="flex min-h-10 items-center gap-2 rounded-md border border-black/15 bg-[#f7f9fb] px-2.5 focus-within:border-civic focus-within:bg-white">
+        <label className="flex min-h-10 items-center gap-2 rounded-md border border-black/15 bg-[#f7f9fb] dark:bg-[#222c38] px-2.5 focus-within:border-civic focus-within:bg-surface">
           <Search aria-hidden="true" className="h-4 w-4 shrink-0 text-black/45" />
           <span className="sr-only">
             {locale === "es" ? "Buscar un área" : "Search areas"}
@@ -569,7 +574,7 @@ function JurisdictionMenu({
                     !jurisdiction.isSchoolDistrict &&
                     "menu-option-child",
                   startsCounty && "mt-1 border-t border-black/10 pt-3",
-                  isHighlighted && !isSelected && "bg-[#eef4f8]",
+                  isHighlighted && !isSelected && "bg-menu-hover",
                   isSelected && "menu-option-selected",
                   isHighlighted && isSelected && "ring-2 ring-inset ring-[#7fb0e6]"
                 )}
@@ -608,7 +613,8 @@ export function HeaderNavFallback({ locale = "en" }: { locale?: Locale }) {
       aria-label={t(locale, "primaryNavigation")}
       className="contents text-sm font-semibold text-ink md:flex md:min-w-0 md:flex-1"
     >
-      <span className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-black/15 bg-white px-3 py-2 font-bold shadow-sm md:hidden">
+      <ThemeToggle locale={locale} className={themeToggleClasses} />
+      <span className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-black/15 bg-surface px-3 py-2 font-bold shadow-sm md:hidden">
         <Menu aria-hidden className="h-4 w-4 text-civic" />
         {t(locale, "menu")}
       </span>

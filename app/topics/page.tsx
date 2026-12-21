@@ -79,7 +79,7 @@ export default async function TopicsPage({
               }).toString()}`}
               className="quiet-card topic-card group flex h-full flex-col p-5 focus-visible:focus-ring"
             >
-              <span className="icon-tile transition-colors duration-150 group-hover:bg-[#e6f0ff] group-hover:text-civic">
+              <span className="icon-tile transition-colors duration-150 group-hover:bg-[#e6f0ff] dark:group-hover:bg-[#1c293e] group-hover:text-civic">
                 <Icon aria-hidden className="h-5 w-5" />
               </span>
               <h2 className="mt-4 text-xl font-bold text-ink">{categoryLabel(locale, category)}</h2>

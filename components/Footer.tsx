@@ -39,7 +39,7 @@ export function Footer({ locale = "en" }: { locale?: Locale }) {
   const currentLocale = useClientLocale(locale);
 
   return (
-    <footer className="border-t border-black/10 bg-[#eef3f6]">
+    <footer className="border-t border-black/10 bg-tile">
       <div className="section-shell py-10 text-sm text-black/70">
         <div className="grid gap-10 sm:grid-cols-2 sm:gap-10 lg:grid-cols-[minmax(0,24rem)_repeat(3,minmax(0,1fr))] lg:gap-12">
           <div>

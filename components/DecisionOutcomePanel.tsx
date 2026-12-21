@@ -31,33 +31,33 @@ const outcomeStyles: Record<
   { container: string; icon: string; label: string; Icon: typeof Check }
 > = {
   approved: {
-    container: "border-[#9fc6b2] bg-[#f1fbf4]",
+    container: "border-[#9fc6b2] dark:border-[#3c574f] bg-[#f1fbf4] dark:bg-[#1e352f]",
     icon: "bg-[#237a49] text-white",
-    label: "text-[#17683b]",
+    label: "text-[#17683b] dark:text-[#9be9bd]",
     Icon: Check
   },
   rejected: {
-    container: "border-[#e2b4b0] bg-[#fff4f2]",
+    container: "border-[#e2b4b0] dark:border-[#5f3839] bg-[#fff4f2] dark:bg-[#332427]",
     icon: "bg-[#a83a31] text-white",
-    label: "text-[#8f2e26]",
+    label: "text-[#8f2e26] dark:text-[#e5a49e]",
     Icon: Ban
   },
   continued: {
-    container: "border-[#e7c879] bg-[#fff9ea]",
+    container: "border-[#e7c879] dark:border-[#6a5a2e] bg-[#fff9ea] dark:bg-[#333127]",
     icon: "bg-[#a56308] text-white",
-    label: "text-[#86500b]",
+    label: "text-[#86500b] dark:text-[#f0c794]",
     Icon: Pause
   },
   amended: {
-    container: "border-[#a9c2e7] bg-[#f1f6fd]",
-    icon: "bg-civic text-white",
+    container: "border-[#a9c2e7] dark:border-[#2d466b] bg-[#f1f6fd] dark:bg-[#1c2a3e]",
+    icon: "bg-civic text-on-civic",
     label: "text-civic",
     Icon: ClipboardCheck
   },
   other: {
-    container: "border-[#bcc8d1] bg-[#f5f8fa]",
+    container: "border-[#bcc8d1] dark:border-[#3f4c59] bg-[#f5f8fa] dark:bg-[#222d38]",
     icon: "bg-[#42677f] text-white",
-    label: "text-[#31546c]",
+    label: "text-[#31546c] dark:text-[#abc6d9]",
     Icon: CircleDot
   }
 };
@@ -200,9 +200,9 @@ export function DecisionOutcomePanel({
             {expanded ? (
               <div className="mt-2">
                 {outcome.vote || outcome.next_step ? (
-                  <dl className="grid overflow-hidden rounded-md border border-current/15 bg-white/75 sm:grid-cols-[0.8fr_1.6fr]">
+                  <dl className="grid overflow-hidden rounded-md border border-black/15 bg-surface/75 sm:grid-cols-[0.8fr_1.6fr]">
                     {outcome.vote ? (
-                      <div className="flex gap-2.5 px-3 py-2.5 sm:border-r sm:border-current/15">
+                      <div className="flex gap-2.5 px-3 py-2.5 sm:border-r sm:border-black/15">
                         <Users aria-hidden className={cn("mt-0.5 h-4 w-4 shrink-0", style.label)} />
                         <div>
                           <dt className="text-xs font-bold uppercase tracking-[0.06em] text-black/45">
@@ -213,7 +213,7 @@ export function DecisionOutcomePanel({
                       </div>
                     ) : null}
                     {outcome.next_step ? (
-                      <div className="flex gap-2.5 border-t border-current/15 px-3 py-2.5 sm:border-t-0">
+                      <div className="flex gap-2.5 border-t border-black/15 px-3 py-2.5 sm:border-t-0">
                         <ClipboardCheck
                           aria-hidden
                           className={cn("mt-0.5 h-4 w-4 shrink-0", style.label)}

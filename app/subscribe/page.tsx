@@ -32,7 +32,7 @@ function statusMessage(status: string | undefined, locale: Locale) {
     return {
       title: t(locale, "subscribeConfirmedTitle"),
       body: t(locale, "subscribeConfirmedBody"),
-      className: "border-[#9fc6b2] bg-[#f1fbf4] text-[#24613c]"
+      className: "border-[#9fc6b2] dark:border-[#3c574f] bg-[#f1fbf4] dark:bg-[#1e352f] text-[#24613c] dark:text-[#a6debc]"
     };
   }
 
@@ -40,7 +40,7 @@ function statusMessage(status: string | undefined, locale: Locale) {
     return {
       title: t(locale, "subscribeUnsubscribedTitle"),
       body: t(locale, "subscribeUnsubscribedBody"),
-      className: "border-[#e5b6b3] bg-[#fff1f0] text-[#9f2a20]"
+      className: "border-[#e5b6b3] dark:border-[#603638] bg-[#fff1f0] dark:bg-[#332227] text-[#9f2a20] dark:text-[#eaa099]"
     };
   }
 
@@ -48,7 +48,7 @@ function statusMessage(status: string | undefined, locale: Locale) {
     return {
       title: t(locale, "subscribeInvalidTitle"),
       body: t(locale, "subscribeInvalidBody"),
-      className: "border-[#e7ba6a] bg-[#fff7e8] text-[#7a4808]"
+      className: "border-[#e7ba6a] dark:border-[#6a552e] bg-[#fff7e8] dark:bg-[#332f27] text-[#7a4808] dark:text-[#f0c794]"
     };
   }
 
@@ -56,7 +56,7 @@ function statusMessage(status: string | undefined, locale: Locale) {
     return {
       title: t(locale, "subscribeErrorTitle"),
       body: t(locale, "subscribeErrorBody"),
-      className: "border-[#e5b6b3] bg-[#fff1f0] text-[#9f2a20]"
+      className: "border-[#e5b6b3] dark:border-[#603638] bg-[#fff1f0] dark:bg-[#332227] text-[#9f2a20] dark:text-[#eaa099]"
     };
   }
 

@@ -60,8 +60,8 @@ export default async function PrivacyPage({
               </li>
               <li>
                 {es
-                  ? "Preferencias del sitio: idioma, jurisdicción y vista de reuniones guardados mediante cookies y almacenamiento local."
-                  : "Site preferences: language, jurisdiction, and meeting view saved with cookies and local storage."}
+                  ? "Preferencias del sitio: idioma, jurisdicción, vista de reuniones y tema de color guardados mediante cookies y almacenamiento local."
+                  : "Site preferences: language, jurisdiction, meeting view, and color theme saved with cookies and local storage."}
               </li>
               <li>
                 {es

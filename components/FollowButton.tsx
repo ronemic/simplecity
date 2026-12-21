@@ -86,7 +86,7 @@ export function FollowButton({
         </span>
       </button>
       {error ? (
-        <p className="mt-1.5 text-xs font-bold leading-5 text-[#9f2a20]" role="status">
+        <p className="mt-1.5 text-xs font-bold leading-5 text-[#9f2a20] dark:text-[#eaa099]" role="status">
           {error}
         </p>
       ) : null}

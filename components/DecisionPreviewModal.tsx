@@ -120,8 +120,8 @@ export function DecisionPreviewModal({
       }}
       className="fixed inset-0 z-[100] flex items-center justify-center bg-[#071426]/60 p-3 backdrop-blur-sm sm:p-6"
     >
-      <div className="max-h-[92dvh] w-full max-w-[70rem] overflow-hidden rounded-2xl bg-[#f6f7f8] text-left shadow-2xl">
-        <div className="flex items-center justify-between gap-3 border-b border-black/10 bg-white px-4 py-3 sm:px-5">
+      <div className="max-h-[92dvh] w-full max-w-[70rem] overflow-hidden rounded-2xl bg-[#f6f7f8] dark:bg-[#1d232b] text-left shadow-2xl">
+        <div className="flex items-center justify-between gap-3 border-b border-black/10 bg-surface px-4 py-3 sm:px-5">
           <p className="truncate text-sm font-black text-ink">
             {locale === "es" ? "Vista previa de la decisión" : "Decision preview"}
           </p>

@@ -2,10 +2,56 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Theme colors, as space-separated RGB so Tailwind can add opacity. The
+   inline script in app/layout.tsx sets data-theme on <html> before first paint
+   from the saved choice or the system setting. */
 :root {
   color-scheme: light;
-  background: #f2f5f7;
-  color: #171717;
+  --sc-black: 0 0 0;
+  --sc-ink: 23 23 23;
+  --sc-civic: 36 87 166;
+  --sc-civic-hover: 29 77 146;
+  --sc-civic-tint: 238 245 255;
+  --sc-civic-tint-hover: 224 237 255;
+  --sc-on-civic: 255 255 255;
+  --sc-surface: 255 255 255;
+  --sc-surface-muted: 248 250 251;
+  --sc-surface-hover: 247 251 255;
+  --sc-menu-hover: 238 244 248;
+  --sc-tile: 238 243 246;
+  --sc-tile-ink: 18 54 95;
+  --sc-page: 242 245 247;
+  --sc-border-default: 229 231 235;
+  --sc-page-gradient:
+    radial-gradient(circle at 12% -10%, rgba(36, 87, 166, 0.1), transparent 32rem),
+    linear-gradient(180deg, #f8fafb 0%, #eef3f6 50%, #f7f8f6 100%);
+  --sc-selection: rgba(36, 87, 166, 0.18);
+  background: rgb(var(--sc-page));
+  color: rgb(var(--sc-ink));
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --sc-black: 231 236 242;
+  --sc-ink: 237 241 245;
+  --sc-civic: 125 170 240;
+  --sc-civic-hover: 158 192 245;
+  --sc-civic-tint: 27 42 66;
+  --sc-civic-tint-hover: 34 53 84;
+  --sc-on-civic: 10 17 28;
+  --sc-surface: 23 28 36;
+  --sc-surface-raised: 33 40 51;
+  --sc-surface-muted: 28 34 43;
+  --sc-surface-hover: 30 39 53;
+  --sc-menu-hover: 46 58 77;
+  --sc-tile: 32 43 58;
+  --sc-tile-ink: 172 202 240;
+  --sc-page: 14 18 24;
+  --sc-border-default: 48 56 68;
+  --sc-page-gradient:
+    radial-gradient(circle at 12% -10%, rgba(125, 170, 240, 0.08), transparent 32rem),
+    linear-gradient(180deg, #11161d 0%, #0e1218 50%, #10141a 100%);
+  --sc-selection: rgba(125, 170, 240, 0.3);
 }
 
 * {
@@ -23,10 +69,8 @@ body {
   line-height: 1.65;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
-  background:
-    radial-gradient(circle at 12% -10%, rgba(36, 87, 166, 0.1), transparent 32rem),
-    linear-gradient(180deg, #f8fafb 0%, #eef3f6 50%, #f7f8f6 100%);
-  color: #171717;
+  background: var(--sc-page-gradient);
+  color: rgb(var(--sc-ink));
 }
 
 body::before {
@@ -62,20 +106,20 @@ h3,
 h4,
 h5,
 h6 {
-  color: #171717;
+  color: rgb(var(--sc-ink));
   line-height: 1.08;
 }
 
 p {
-  color: rgba(23, 23, 23, 0.84);
+  color: rgb(var(--sc-ink) / 0.84);
 }
 
 ::selection {
-  background: rgba(36, 87, 166, 0.18);
+  background: var(--sc-selection);
 }
 
 .focus-ring {
-  @apply outline-none ring-2 ring-civic ring-offset-2 ring-offset-white;
+  @apply outline-none ring-2 ring-civic ring-offset-2 ring-offset-surface;
 }
 
 .section-shell {
@@ -83,15 +127,15 @@ p {
 }
 
 .quiet-card {
-  @apply rounded-lg border border-black/10 bg-white shadow-[0_1px_2px_rgba(23,23,23,0.04),0_12px_34px_rgba(23,23,23,0.025)];
+  @apply rounded-lg border border-black/10 bg-surface shadow-[0_1px_2px_rgba(23,23,23,0.04),0_12px_34px_rgba(23,23,23,0.025)];
 }
 
 .interactive-card {
-  @apply transition duration-200 hover:border-civic/25 hover:bg-[#f7fbff] hover:shadow-[0_18px_50px_rgba(23,23,23,0.08)];
+  @apply transition duration-200 hover:border-civic/25 hover:bg-surface-hover hover:shadow-[0_18px_50px_rgba(23,23,23,0.08)];
 }
 
 .topic-card {
-  @apply transition-[border-color,background-color] duration-150 hover:border-civic/30 hover:bg-[#f7fbff];
+  @apply transition-[border-color,background-color] duration-150 hover:border-civic/30 hover:bg-surface-hover;
 }
 
 .page-title {
@@ -163,7 +207,7 @@ p {
 }
 
 .committee-eyebrow {
-  color: rgba(23, 23, 23, 0.52);
+  color: rgb(var(--sc-ink) / 0.52);
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.07em;
@@ -172,7 +216,7 @@ p {
 }
 
 .input-control {
-  @apply min-h-12 w-full rounded-lg border border-black/20 bg-white px-4 py-3 text-base font-semibold text-ink shadow-sm transition placeholder:text-black/50 hover:border-black/30 focus:border-civic focus:outline-none focus:ring-4 focus:ring-civic/20;
+  @apply min-h-12 w-full rounded-lg border border-black/20 bg-surface px-4 py-3 text-base font-semibold text-ink shadow-sm transition placeholder:text-black/50 hover:border-black/30 focus:border-civic focus:outline-none focus:ring-4 focus:ring-civic/20;
 }
 
 .input-control--textarea {
@@ -202,19 +246,19 @@ p {
 }
 
 .action-primary {
-  @apply inline-flex min-h-12 items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-civic px-5 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-[#1d4d92] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-civic focus-visible:ring-offset-2 focus-visible:ring-offset-white active:translate-y-px disabled:translate-y-0 disabled:cursor-not-allowed disabled:opacity-50;
+  @apply inline-flex min-h-12 items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-civic px-5 py-3 text-sm font-bold text-on-civic shadow-sm transition hover:bg-civic-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-civic focus-visible:ring-offset-2 focus-visible:ring-offset-surface active:translate-y-px disabled:translate-y-0 disabled:cursor-not-allowed disabled:opacity-50;
 }
 
 .action-primary-sm {
-  @apply inline-flex min-h-10 items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-civic px-3.5 py-2 text-sm font-bold text-white shadow-sm transition hover:bg-[#1d4d92] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-civic focus-visible:ring-offset-2 focus-visible:ring-offset-white active:translate-y-px disabled:translate-y-0 disabled:cursor-not-allowed disabled:opacity-50;
+  @apply inline-flex min-h-10 items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-civic px-3.5 py-2 text-sm font-bold text-on-civic shadow-sm transition hover:bg-civic-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-civic focus-visible:ring-offset-2 focus-visible:ring-offset-surface active:translate-y-px disabled:translate-y-0 disabled:cursor-not-allowed disabled:opacity-50;
 }
 
 .action-secondary {
-  @apply inline-flex min-h-12 items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-black/15 bg-white px-5 py-3 text-sm font-semibold text-ink shadow-sm transition hover:border-civic/25 hover:bg-[#f7fbff] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-civic focus-visible:ring-offset-2 focus-visible:ring-offset-white active:translate-y-px;
+  @apply inline-flex min-h-12 items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-black/15 bg-surface px-5 py-3 text-sm font-semibold text-ink shadow-sm transition hover:border-civic/25 hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-civic focus-visible:ring-offset-2 focus-visible:ring-offset-surface active:translate-y-px;
 }
 
 .action-secondary-sm {
-  @apply inline-flex min-h-10 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-black/15 bg-white px-3 py-2 text-sm font-semibold text-ink shadow-sm transition hover:border-civic/25 hover:bg-[#f7fbff] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-civic focus-visible:ring-offset-2 focus-visible:ring-offset-white active:translate-y-px;
+  @apply inline-flex min-h-10 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-black/15 bg-surface px-3 py-2 text-sm font-semibold text-ink shadow-sm transition hover:border-civic/25 hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-civic focus-visible:ring-offset-2 focus-visible:ring-offset-surface active:translate-y-px;
 }
 
 .action-primary-sm.decision-card-action,
@@ -233,67 +277,67 @@ p {
 }
 
 .action-secondary-xs {
-  @apply inline-flex min-h-9 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-black/15 bg-white px-3 py-2 text-sm font-semibold text-ink shadow-sm transition hover:border-civic/25 hover:bg-[#f7fbff] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-civic focus-visible:ring-offset-2 focus-visible:ring-offset-white active:translate-y-px;
+  @apply inline-flex min-h-9 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-black/15 bg-surface px-3 py-2 text-sm font-semibold text-ink shadow-sm transition hover:border-civic/25 hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-civic focus-visible:ring-offset-2 focus-visible:ring-offset-surface active:translate-y-px;
 }
 
 .action-civic-sm {
-  @apply inline-flex min-h-10 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-civic/20 bg-[#eef5ff] px-3 py-2 text-sm font-black text-civic shadow-sm transition hover:bg-[#e0edff] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-civic focus-visible:ring-offset-2 focus-visible:ring-offset-white active:translate-y-px;
+  @apply inline-flex min-h-10 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-civic/20 bg-civic-tint px-3 py-2 text-sm font-black text-civic shadow-sm transition hover:bg-civic-tint-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-civic focus-visible:ring-offset-2 focus-visible:ring-offset-surface active:translate-y-px;
 }
 
 .action-civic-xs {
-  @apply inline-flex min-h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-civic/20 bg-[#eef5ff] px-2.5 py-1 text-sm font-black text-civic shadow-sm transition hover:bg-[#e0edff] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-civic focus-visible:ring-offset-2 focus-visible:ring-offset-white active:translate-y-px;
+  @apply inline-flex min-h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-civic/20 bg-civic-tint px-2.5 py-1 text-sm font-black text-civic shadow-sm transition hover:bg-civic-tint-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-civic focus-visible:ring-offset-2 focus-visible:ring-offset-surface active:translate-y-px;
 }
 
 .action-row-sm {
-  @apply inline-flex min-h-10 w-full items-center justify-between gap-2 rounded-md border border-black/10 bg-white px-3 py-2 text-sm font-semibold text-black/65 shadow-sm transition hover:border-civic/25 hover:bg-[#f7fbff] hover:text-civic focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-civic focus-visible:ring-offset-2 focus-visible:ring-offset-white;
+  @apply inline-flex min-h-10 w-full items-center justify-between gap-2 rounded-md border border-black/10 bg-surface px-3 py-2 text-sm font-semibold text-black/65 shadow-sm transition hover:border-civic/25 hover:bg-surface-hover hover:text-civic focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-civic focus-visible:ring-offset-2 focus-visible:ring-offset-surface;
 }
 
 .action-tertiary {
-  @apply inline-flex min-h-12 items-center justify-center gap-2 whitespace-nowrap rounded-lg px-4 py-3 text-sm font-semibold text-black/[0.65] transition hover:bg-black/[0.04] hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-civic focus-visible:ring-offset-2 focus-visible:ring-offset-white active:translate-y-px;
+  @apply inline-flex min-h-12 items-center justify-center gap-2 whitespace-nowrap rounded-lg px-4 py-3 text-sm font-semibold text-black/[0.65] transition hover:bg-black/[0.04] hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-civic focus-visible:ring-offset-2 focus-visible:ring-offset-surface active:translate-y-px;
 }
 
 .action-ghost {
-  @apply inline-flex min-h-10 items-center justify-center gap-2 whitespace-nowrap rounded-md px-3 py-2 text-sm font-semibold text-black/70 transition hover:bg-black/[0.04] hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-civic focus-visible:ring-offset-2 focus-visible:ring-offset-white;
+  @apply inline-flex min-h-10 items-center justify-center gap-2 whitespace-nowrap rounded-md px-3 py-2 text-sm font-semibold text-black/70 transition hover:bg-black/[0.04] hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-civic focus-visible:ring-offset-2 focus-visible:ring-offset-surface;
 }
 
 .action-link {
-  @apply inline-flex min-h-10 items-center gap-1.5 rounded-md px-2 py-1 text-sm font-bold text-civic transition hover:bg-civic/5 hover:text-[#12365f] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-civic focus-visible:ring-offset-2 focus-visible:ring-offset-white;
+  @apply inline-flex min-h-10 items-center gap-1.5 rounded-md px-2 py-1 text-sm font-bold text-civic transition hover:bg-civic/5 hover:text-tile-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-civic focus-visible:ring-offset-2 focus-visible:ring-offset-surface;
 }
 
 .action-disabled-sm {
-  @apply inline-flex min-h-10 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-black/10 bg-white px-3 py-2 text-sm font-semibold text-black/35 shadow-sm;
+  @apply inline-flex min-h-10 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-black/10 bg-surface px-3 py-2 text-sm font-semibold text-black/35 shadow-sm;
 }
 
 .icon-button {
-  @apply inline-flex shrink-0 items-center justify-center rounded-md p-2 text-black/55 transition hover:bg-black/[0.06] hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-civic focus-visible:ring-offset-2 focus-visible:ring-offset-white;
+  @apply inline-flex shrink-0 items-center justify-center rounded-md p-2 text-black/55 transition hover:bg-black/[0.06] hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-civic focus-visible:ring-offset-2 focus-visible:ring-offset-surface;
 }
 
 .map-control {
-  @apply inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-black/10 bg-white/95 px-3 py-2 text-xs font-black text-ink shadow-sm backdrop-blur transition hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-civic focus-visible:ring-offset-2 focus-visible:ring-offset-white;
+  @apply inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-black/10 bg-surface/95 px-3 py-2 text-xs font-black text-ink shadow-sm backdrop-blur transition hover:bg-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-civic focus-visible:ring-offset-2 focus-visible:ring-offset-surface;
 }
 
 .icon-tile {
-  @apply flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-[#eef3f6] text-[#12365f] shadow-[inset_0_0_0_1px_rgba(36,87,166,0.06)];
+  @apply flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-tile text-tile-ink shadow-[inset_0_0_0_1px_rgb(var(--sc-civic)/0.06)];
 }
 
 .icon-tile-sm {
-  @apply flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#eef3f6] text-[#12365f] shadow-[inset_0_0_0_1px_rgba(36,87,166,0.06)];
+  @apply flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-tile text-tile-ink shadow-[inset_0_0_0_1px_rgb(var(--sc-civic)/0.06)];
 }
 
 .icon-tile-lg {
-  @apply flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-[#eef3f6] text-[#12365f] shadow-[inset_0_0_0_1px_rgba(36,87,166,0.06)];
+  @apply flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-tile text-tile-ink shadow-[inset_0_0_0_1px_rgb(var(--sc-civic)/0.06)];
 }
 
 .icon-badge {
-  @apply flex h-5 w-5 shrink-0 items-center justify-center rounded bg-[#eef3f6] text-[#12365f];
+  @apply flex h-5 w-5 shrink-0 items-center justify-center rounded bg-tile text-tile-ink;
 }
 
 .chip {
-  @apply inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-black/15 bg-white px-3 py-1 text-xs font-bold text-black/70 shadow-sm;
+  @apply inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-black/15 bg-surface px-3 py-1 text-xs font-bold text-black/70 shadow-sm;
 }
 
 .chip-action {
-  @apply transition hover:bg-black/[0.03] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-civic focus-visible:ring-offset-2 focus-visible:ring-offset-white;
+  @apply transition hover:bg-black/[0.03] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-civic focus-visible:ring-offset-2 focus-visible:ring-offset-surface;
 }
 
 .chip-compact {
@@ -313,11 +357,11 @@ p {
 }
 
 .meta-chip {
-  @apply inline-flex items-center rounded-md border border-black/10 bg-white px-2.5 py-1 text-xs font-semibold text-black/70 shadow-sm;
+  @apply inline-flex items-center rounded-md border border-black/10 bg-surface px-2.5 py-1 text-xs font-semibold text-black/70 shadow-sm;
 }
 
 .count-badge {
-  @apply inline-flex items-center rounded-md border border-civic/20 bg-white px-3 py-2 text-sm font-bold text-civic shadow-sm;
+  @apply inline-flex items-center rounded-md border border-civic/20 bg-surface px-3 py-2 text-sm font-bold text-civic shadow-sm;
 }
 
 .status-chip {
@@ -329,15 +373,15 @@ p {
 }
 
 .menu-trigger {
-  @apply flex min-h-11 w-full items-center justify-between gap-2 rounded-lg border border-black/15 bg-white/[0.88] px-3 py-2 text-left text-sm font-bold text-ink shadow-sm transition hover:border-civic/30 hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-civic focus-visible:ring-offset-2 focus-visible:ring-offset-white;
+  @apply flex min-h-11 w-full items-center justify-between gap-2 rounded-lg border border-black/15 bg-surface/[0.88] px-3 py-2 text-left text-sm font-bold text-ink shadow-sm transition hover:border-civic/30 hover:bg-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-civic focus-visible:ring-offset-2 focus-visible:ring-offset-surface;
 }
 
 .select-trigger {
-  @apply flex min-h-12 w-full items-center justify-between gap-2 rounded-lg border border-black/20 bg-white px-4 py-3 text-left text-base font-semibold text-ink shadow-sm transition hover:border-civic/30 hover:bg-[#f7fbff] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-civic focus-visible:ring-offset-2 focus-visible:ring-offset-white;
+  @apply flex min-h-12 w-full items-center justify-between gap-2 rounded-lg border border-black/20 bg-surface px-4 py-3 text-left text-base font-semibold text-ink shadow-sm transition hover:border-civic/30 hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-civic focus-visible:ring-offset-2 focus-visible:ring-offset-surface;
 }
 
 .select-trigger-compact {
-  @apply flex min-h-9 w-full items-center justify-between gap-2 rounded-md border border-black/15 bg-[#f8fafb] px-2.5 py-1.5 text-left text-sm font-bold text-ink shadow-sm transition hover:border-civic/30 hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-civic focus-visible:ring-offset-2 focus-visible:ring-offset-white;
+  @apply flex min-h-9 w-full items-center justify-between gap-2 rounded-md border border-black/15 bg-surface-muted px-2.5 py-1.5 text-left text-sm font-bold text-ink shadow-sm transition hover:border-civic/30 hover:bg-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-civic focus-visible:ring-offset-2 focus-visible:ring-offset-surface;
 }
 
 .floating-surface {
@@ -345,11 +389,18 @@ p {
 }
 
 .menu-popover {
-  @apply absolute left-0 top-full z-50 mt-2 w-full overflow-hidden rounded-lg border border-black/15 bg-white py-1 shadow-[0_18px_46px_rgba(12,24,40,0.14)];
+  @apply absolute left-0 top-full z-50 mt-2 w-full overflow-hidden rounded-lg border border-black/15 bg-surface py-1 shadow-[0_18px_46px_rgba(12,24,40,0.14)];
+}
+
+/* Shadows barely show on the dark page, so popovers and menus would merge
+   with the card beneath them; lift them onto a lighter surface instead. */
+:root[data-theme="dark"] :is(.floating-surface, .menu-popover) {
+  background-color: rgb(var(--sc-surface-raised));
+  border-color: rgb(var(--sc-black) / 0.18);
 }
 
 .menu-option {
-  @apply grid min-h-10 w-full grid-cols-[1.25rem_1fr] items-center gap-2 px-3 py-2 text-left text-sm font-bold text-ink transition hover:bg-[#eef4f8] focus-visible:bg-[#eef4f8];
+  @apply grid min-h-10 w-full grid-cols-[1.25rem_1fr] items-center gap-2 px-3 py-2 text-left text-sm font-bold text-ink transition hover:bg-menu-hover focus-visible:bg-menu-hover;
 }
 
 .menu-option-child {
@@ -365,15 +416,15 @@ p {
 }
 
 .segmented-control {
-  @apply inline-flex rounded-lg border border-black/10 bg-white p-1 shadow-[0_1px_2px_rgba(23,23,23,0.04)];
+  @apply inline-flex rounded-lg border border-black/10 bg-surface p-1 shadow-[0_1px_2px_rgba(23,23,23,0.04)];
 }
 
 .segmented-button {
-  @apply inline-flex min-h-10 items-center gap-2 rounded-md px-3 py-2 text-sm font-black capitalize text-black/65 transition hover:bg-black/[0.04] hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-civic focus-visible:ring-offset-2 focus-visible:ring-offset-white;
+  @apply inline-flex min-h-10 items-center gap-2 rounded-md px-3 py-2 text-sm font-black capitalize text-black/65 transition hover:bg-black/[0.04] hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-civic focus-visible:ring-offset-2 focus-visible:ring-offset-surface;
 }
 
 .segmented-button-selected {
-  @apply bg-civic text-white shadow-sm hover:bg-civic hover:text-white;
+  @apply bg-civic text-on-civic shadow-sm hover:bg-civic hover:text-on-civic;
 }
 
 .civic-hero {

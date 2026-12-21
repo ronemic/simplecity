@@ -42,7 +42,7 @@ export function PaginationJumpForm({
         <input
           id={inputId}
           aria-label={locale === "es" ? "Número de página" : "Page number"}
-          className="h-10 w-14 rounded-l-lg border border-black/20 bg-white px-2 text-center text-sm font-bold tabular-nums text-ink shadow-sm transition [appearance:textfield] hover:border-black/30 focus:relative focus:z-10 focus:border-civic focus:outline-none focus:ring-4 focus:ring-civic/20 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+          className="h-10 w-14 rounded-l-lg border border-black/20 bg-surface px-2 text-center text-sm font-bold tabular-nums text-ink shadow-sm transition [appearance:textfield] hover:border-black/30 focus:relative focus:z-10 focus:border-civic focus:outline-none focus:ring-4 focus:ring-civic/20 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
           enterKeyHint="go"
           inputMode="numeric"
           max={pageCount}
@@ -54,7 +54,7 @@ export function PaginationJumpForm({
         />
         <button
           type="submit"
-          className="-ml-px h-10 rounded-r-lg border border-black/20 bg-white px-3 text-sm font-semibold text-ink shadow-sm transition hover:border-civic/25 hover:bg-[#f7fbff] focus-visible:relative focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-civic"
+          className="-ml-px h-10 rounded-r-lg border border-black/20 bg-surface px-3 text-sm font-semibold text-ink shadow-sm transition hover:border-civic/25 hover:bg-surface-hover focus-visible:relative focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-civic"
         >
           {locale === "es" ? "Ir" : "Go"}
         </button>

@@ -140,9 +140,9 @@ function meetingTone(status?: string | null): MeetingTone {
 }
 
 const CALENDAR_EVENT_TONES: Record<MeetingTone, string> = {
-  upcoming: "bg-[#e9f0fb] text-[#163a66] hover:bg-[#dde8f8]",
-  cancelled: "bg-[#f6f1ef] text-black/45 hover:bg-[#f0e8e5]",
-  past: "bg-[#f2f4f6] text-black/60 hover:bg-[#e9edf0] hover:text-ink"
+  upcoming: "bg-[#e9f0fb] dark:bg-[#1c293e] text-[#163a66] dark:text-[#9abee9] hover:bg-[#dde8f8] dark:hover:bg-[#1d2a3d]",
+  cancelled: "bg-[#f6f1ef] dark:bg-[#2c2a2e] text-black/45 hover:bg-[#f0e8e5] dark:hover:bg-[#2c2a2e]",
+  past: "bg-[#f2f4f6] dark:bg-[#242c36] text-black/60 hover:bg-[#e9edf0] dark:hover:bg-[#242c36] hover:text-ink"
 };
 
 const TONE_DOTS: Record<MeetingTone, string> = {
@@ -246,7 +246,7 @@ function MeetingStatusLabel({
     <span
       className={cn(
         "inline-flex items-center gap-1.5 font-bold",
-        tone === "upcoming" ? "text-[#164a91]" : tone === "cancelled" ? "text-[#9f2a20]" : "text-black/50"
+        tone === "upcoming" ? "text-[#164a91] dark:text-[#95bbef]" : tone === "cancelled" ? "text-[#9f2a20] dark:text-[#eaa099]" : "text-black/50"
       )}
     >
       <span aria-hidden className={cn("h-1.5 w-1.5 rounded-full", TONE_DOTS[tone])} />
@@ -291,7 +291,7 @@ function MeetingLine({
       <div
         className={cn(
           "text-sm tabular-nums leading-6",
-          hasTime ? "font-black text-[#12365f]" : "font-semibold italic text-black/45",
+          hasTime ? "font-black text-tile-ink" : "font-semibold italic text-black/45",
           cancelled && "text-black/40"
         )}
       >
@@ -324,7 +324,7 @@ function MeetingLine({
           <span aria-hidden className="text-black/25">·</span>
           <HighlightedText text={meetingJurisdiction} query={highlight} />
           {advisory ? (
-            <span className="rounded-full border border-[#b8a06a] bg-[#fff8e7] px-1.5 py-0.5 text-[0.62rem] font-black uppercase tracking-[0.05em] text-[#765514]">
+            <span className="rounded-full border border-[#b8a06a] dark:border-[#59523f] bg-[#fff8e7] dark:bg-[#333027] px-1.5 py-0.5 text-[0.62rem] font-black uppercase tracking-[0.05em] text-[#765514] dark:text-[#edd096]">
               {locale === "es" ? "Asesora" : "Advisory"}
             </span>
           ) : null}
@@ -662,7 +662,7 @@ export function MeetingList({
             )}
           >
             <section className="quiet-card overflow-hidden">
-              <div className="flex flex-col gap-4 border-b border-black/10 bg-white px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+              <div className="flex flex-col gap-4 border-b border-black/10 bg-surface px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
                 <div className="min-w-0">
                   <p className="label-eyebrow text-civic">{t(locale, "monthView")}</p>
                   <div className="mt-1 flex flex-wrap items-baseline gap-x-3 gap-y-1">
@@ -683,17 +683,17 @@ export function MeetingList({
                     type="button"
                     onClick={handleToday}
                     disabled={viewingCurrentMonth && activeDate === todayKey}
-                    className="action-secondary-sm disabled:cursor-default disabled:opacity-50 disabled:hover:border-black/15 disabled:hover:bg-white"
+                    className="action-secondary-sm disabled:cursor-default disabled:opacity-50 disabled:hover:border-black/15 disabled:hover:bg-surface"
                   >
                     {t(locale, "today")}
                   </button>
-                  <div className="inline-flex overflow-hidden rounded-lg border border-black/15 bg-white shadow-sm">
+                  <div className="inline-flex overflow-hidden rounded-lg border border-black/15 bg-surface shadow-sm">
                     <button
                       type="button"
                       onClick={handlePrevMonth}
                       aria-label={t(locale, "previous")}
                       title={t(locale, "previous")}
-                      className="inline-flex h-10 w-10 items-center justify-center text-black/65 transition hover:bg-[#f7fbff] hover:text-civic focus-visible:focus-ring"
+                      className="inline-flex h-10 w-10 items-center justify-center text-black/65 transition hover:bg-surface-hover hover:text-civic focus-visible:focus-ring"
                     >
                       <ChevronLeft aria-hidden className="h-4 w-4" />
                     </button>
@@ -703,7 +703,7 @@ export function MeetingList({
                       onClick={handleNextMonth}
                       aria-label={t(locale, "next")}
                       title={t(locale, "next")}
-                      className="inline-flex h-10 w-10 items-center justify-center text-black/65 transition hover:bg-[#f7fbff] hover:text-civic focus-visible:focus-ring"
+                      className="inline-flex h-10 w-10 items-center justify-center text-black/65 transition hover:bg-surface-hover hover:text-civic focus-visible:focus-ring"
                     >
                       <ChevronRight aria-hidden className="h-4 w-4" />
                     </button>
@@ -711,7 +711,7 @@ export function MeetingList({
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-black/10 bg-[#fbfcfd] px-4 py-2 text-[11px] font-bold text-black/55 sm:px-5">
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-black/10 bg-[#fbfcfd] dark:bg-[#222c38] px-4 py-2 text-[11px] font-bold text-black/55 sm:px-5">
                 {(["upcoming", "past", "cancelled"] as MeetingTone[]).map((tone) => (
                   <span key={tone} className="inline-flex items-center gap-1.5">
                     <span aria-hidden className={cn("h-2 w-2 rounded-full", TONE_DOTS[tone])} />
@@ -722,7 +722,7 @@ export function MeetingList({
 
               <div className="overflow-x-auto">
                 <div className="min-w-[620px] sm:min-w-[720px]">
-                  <div className="grid grid-cols-7 border-b border-black/10 bg-white">
+                  <div className="grid grid-cols-7 border-b border-black/10 bg-surface">
                     {weekdayLabels.map((day, index) => (
                       <div
                         key={day}
@@ -751,11 +751,11 @@ export function MeetingList({
                           className={cn(
                             "relative flex min-h-[132px] flex-col gap-1 border-b border-r border-black/[0.08] p-1.5 [&:nth-child(7n)]:border-r-0",
                             !inMonth
-                              ? "bg-[repeating-linear-gradient(135deg,#f6f8fa_0,#f6f8fa_6px,#f1f4f7_6px,#f1f4f7_12px)]"
+                              ? "bg-[repeating-linear-gradient(135deg,#f6f8fa_0,#f6f8fa_6px,#f1f4f7_6px,#f1f4f7_12px)] dark:bg-[repeating-linear-gradient(135deg,#1a2029_0,#1a2029_6px,#151a22_6px,#151a22_12px)]"
                               : isWeekend
-                                ? "bg-[#fbfcfd]"
-                                : "bg-white",
-                            isSelected && "z-10 bg-[#f5f9ff] shadow-[inset_0_0_0_2px_rgba(36,87,166,0.55)]",
+                                ? "bg-[#fbfcfd] dark:bg-[#222c38]"
+                                : "bg-surface",
+                            isSelected && "z-10 bg-[#f5f9ff] dark:bg-[#1c293e] shadow-[inset_0_0_0_2px_rgb(var(--sc-civic)/0.55)]",
                             isPopoverOpen && "z-30"
                           )}
                         >
@@ -780,7 +780,7 @@ export function MeetingList({
                               className={cn(
                                 "inline-flex h-6 min-w-6 items-center justify-center rounded-full px-1.5 text-xs font-black tabular-nums leading-none transition",
                                 isToday
-                                  ? "bg-civic text-white shadow-sm"
+                                  ? "bg-civic text-on-civic shadow-sm"
                                   : isSelected
                                     ? "text-civic"
                                     : inMonth
@@ -845,7 +845,7 @@ export function MeetingList({
                                 day: "numeric"
                               }, locale)}
                               className={cn(
-                                "floating-surface pointer-events-auto absolute z-40 w-[min(300px,calc(100vw-2rem))] bg-white outline-none",
+                                "floating-surface pointer-events-auto absolute z-40 w-[min(300px,calc(100vw-2rem))] bg-surface outline-none",
                                 dayIndex % 7 >= 5 ? "right-1" : "left-1",
                                 dayIndex >= 28 ? "bottom-1" : "top-1"
                               )}
@@ -886,7 +886,7 @@ export function MeetingList({
             </section>
 
             <aside className="quiet-card overflow-hidden lg:sticky lg:top-24">
-              <div className="border-b border-black/10 bg-[#fbfcfd] p-4">
+              <div className="border-b border-black/10 bg-[#fbfcfd] dark:bg-[#222c38] p-4">
                 <p className="label-eyebrow text-civic">{t(locale, "dayView")}</p>
                 <h2 className="mt-1 text-xl font-black text-ink">
                   {activeDate
@@ -962,7 +962,7 @@ export function MeetingList({
                     }
                     className={cn(
                       "grid gap-3 px-4 py-4 sm:grid-cols-[4rem_minmax(0,1fr)] sm:gap-6 sm:px-6 sm:py-5",
-                      isToday && "bg-[#f7fbff]"
+                      isToday && "bg-surface-hover"
                     )}
                   >
                     <div className="flex items-center gap-3 sm:block">
@@ -983,7 +983,7 @@ export function MeetingList({
                             query={highlight}
                           />
                           {isToday ? (
-                            <span className="ml-2 rounded-full bg-civic px-2 py-0.5 text-[10px] tracking-[0.04em] text-white">
+                            <span className="ml-2 rounded-full bg-civic px-2 py-0.5 text-[10px] tracking-[0.04em] text-on-civic">
                               {t(locale, "today")}
                             </span>
                           ) : null}
@@ -1005,7 +1005,7 @@ export function MeetingList({
               <button
                 type="button"
                 onClick={() => setListPaging({ search: highlight, pages: listPages + 1 })}
-                className="group flex w-full flex-col items-center gap-0.5 border-t border-black/10 px-5 py-4 text-center transition hover:bg-[#f7fbff] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-civic"
+                className="group flex w-full flex-col items-center gap-0.5 border-t border-black/10 px-5 py-4 text-center transition hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-civic"
               >
                 <span className="inline-flex items-center gap-1.5 text-sm font-bold text-civic">
                   {locale === "es"

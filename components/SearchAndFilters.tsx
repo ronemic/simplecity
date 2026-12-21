@@ -44,10 +44,10 @@ export function SearchAndFilters({
                 ? "Prueba “vivienda”, “parque” o el nombre de una calle"
                 : "Try “housing”, “bike lanes”, or a street name"
             }
-            className="min-h-[52px] w-full rounded-md border-2 border-transparent bg-white py-2.5 pl-11 pr-3 text-base font-semibold text-ink placeholder:font-medium placeholder:text-black/50 focus:border-[#9fc4f4] focus:outline-none"
+            className="min-h-[52px] w-full rounded-md border-2 border-transparent bg-surface dark:border-white/15 py-2.5 pl-11 pr-3 text-base font-semibold text-ink placeholder:font-medium placeholder:text-black/50 focus:border-[#9fc4f4] focus:outline-none"
           />
         </label>
-        <button className="inline-flex min-h-[52px] shrink-0 items-center justify-center gap-2 rounded-md bg-civic px-4 text-base font-black text-white transition hover:bg-[#1d4a8f] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#b9d7ff] focus-visible:ring-offset-2 focus-visible:ring-offset-[#142234] sm:px-6">
+        <button className="inline-flex min-h-[52px] shrink-0 items-center justify-center gap-2 rounded-md bg-civic px-4 text-base font-black text-on-civic transition hover:bg-civic-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#b9d7ff] focus-visible:ring-offset-2 focus-visible:ring-offset-[#142234] sm:px-6">
           <Search aria-hidden className="h-5 w-5 sm:hidden" />
           <span className="sr-only sm:not-sr-only">{t(locale, "search")}</span>
         </button>

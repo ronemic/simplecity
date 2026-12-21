@@ -34,8 +34,8 @@ export async function Header() {
   );
 
   return (
-    <header className="sticky top-0 z-50 border-b border-black/10 bg-[#f8fafb]/95 backdrop-blur-md">
-      <div className="section-shell grid min-h-14 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 py-2 md:flex md:min-h-[70px] md:justify-between md:py-3">
+    <header className="sticky top-0 z-50 border-b border-black/10 bg-surface-muted/95 backdrop-blur-md">
+      <div className="section-shell grid min-h-14 grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-2 py-2 md:flex md:min-h-[70px] md:justify-between md:py-3">
         {/* The plain link is the fallback while the URL-aware one suspends on
             its search params; both render the same mark. */}
         <Suspense fallback={<Link href="/" className={logoClassName}>{logoMark}</Link>}>

@@ -234,9 +234,9 @@ export function MeetingsCalendarSidebar({
         [...days].map(([day, group]) => (
           <section
             key={day || "undated"}
-            className="mb-3 overflow-hidden rounded-lg border border-black/10 bg-white"
+            className="mb-3 overflow-hidden rounded-lg border border-black/10 bg-surface"
           >
-            <h3 className="flex flex-wrap items-center gap-x-2 gap-y-0.5 border-b border-black/10 bg-black/[0.02] px-4 py-2.5 text-sm font-black text-[#12365f]">
+            <h3 className="flex flex-wrap items-center gap-x-2 gap-y-0.5 border-b border-black/10 bg-black/[0.02] px-4 py-2.5 text-sm font-black text-tile-ink">
               <CalendarDays aria-hidden className="h-4 w-4 shrink-0" />
               {meetingDayHeading(day, locale)}
               <span className="whitespace-nowrap font-semibold text-black/[0.5]">
@@ -262,7 +262,7 @@ export function MeetingsCalendarSidebar({
                     key={meeting.id}
                     className="grid grid-cols-[4.5rem_minmax(0,1fr)] gap-3 px-4 py-3.5"
                   >
-                    <span className="text-sm font-black text-[#12365f]">{time || "—"}</span>
+                    <span className="text-sm font-black text-tile-ink">{time || "—"}</span>
                     <div className="min-w-0">
                       <Link
                         href={calendarMeetingHref(meeting)}
@@ -282,7 +282,7 @@ export function MeetingsCalendarSidebar({
                       {card ? (
                         <Link
                           href={cardSharePath(card.id)}
-                          className="mt-2 line-clamp-2 block text-sm font-semibold leading-5 text-[#285f75] underline-offset-4 hover:underline"
+                          className="mt-2 line-clamp-2 block text-sm font-semibold leading-5 text-[#285f75] dark:text-[#a4cfe0] underline-offset-4 hover:underline"
                         >
                             {t(locale, "connectedDecision")}: {publicAgendaTitle(card, locale)}
                         </Link>

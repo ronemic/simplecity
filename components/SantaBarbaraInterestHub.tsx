@@ -206,7 +206,7 @@ export function SantaBarbaraInterestHub({
                   return (
                     <div key={interest.cardId}>
                       {hasUpdate ? (
-                        <span className="status-chip mb-2 border-[#aabce6] bg-[#eef2ff] text-[#354f9b]">
+                        <span className="status-chip mb-2 border-[#aabce6] dark:border-[#2e416a] bg-[#eef2ff] dark:bg-[#1c263e] text-[#354f9b] dark:text-[#a4b3e0]">
                           {update?.hasResult
                             ? locale === "es"
                               ? "Resultado disponible"
@@ -233,7 +233,7 @@ export function SantaBarbaraInterestHub({
                       <span className="mt-0.5 block text-xs font-semibold text-black/50">{interest.meetingDate}</span>
                     </span>
                     {hasUpdate ? (
-                      <span className="status-chip shrink-0 border-[#aabce6] bg-[#eef2ff] text-[#354f9b]">
+                      <span className="status-chip shrink-0 border-[#aabce6] dark:border-[#2e416a] bg-[#eef2ff] dark:bg-[#1c263e] text-[#354f9b] dark:text-[#a4b3e0]">
                         {update?.hasResult
                           ? locale === "es"
                             ? "Resultado disponible"
@@ -251,7 +251,7 @@ export function SantaBarbaraInterestHub({
 
           {interests.length > 0 ? (
             <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-              <button className="action-ghost !text-[#9f2a20]" disabled={clearing} onClick={clearInterests} type="button">
+              <button className="action-ghost !text-[#9f2a20] dark:text-[#eaa099]" disabled={clearing} onClick={clearInterests} type="button">
                 {clearing ? <Loader2 aria-hidden className="h-4 w-4 animate-spin" /> : <Trash2 aria-hidden className="h-4 w-4" />}
                 {locale === "es" ? "Retirar todos" : "Withdraw all"}
               </button>
@@ -260,7 +260,7 @@ export function SantaBarbaraInterestHub({
               </Link>
             </div>
           ) : null}
-          {error ? <p className="mt-2 text-xs font-bold text-[#9f2a20]" role="status">{error}</p> : null}
+          {error ? <p className="mt-2 text-xs font-bold text-[#9f2a20] dark:text-[#eaa099]" role="status">{error}</p> : null}
         </div>
       ) : null}
     </section>

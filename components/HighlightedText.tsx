@@ -10,7 +10,7 @@ export function HighlightedText({ text, query }: { text: string; query?: string 
         segment.isMatch ? (
           <mark
             key={`${index}-${segment.text}`}
-            className="bg-[#ffe29a] text-inherit"
+            className="bg-[#ffe29a] dark:bg-[#3f3929] text-inherit"
           >
             {segment.text}
           </mark>

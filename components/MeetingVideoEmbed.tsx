@@ -136,7 +136,7 @@ export function MeetingVideoEmbed({
   return (
     <section className="quiet-card overflow-hidden">
       <details className="group">
-        <summary className="flex cursor-pointer list-none items-center justify-between gap-4 px-5 py-4 transition hover:bg-[#f7fbff] focus-visible:focus-ring sm:px-6 [&::-webkit-details-marker]:hidden">
+        <summary className="flex cursor-pointer list-none items-center justify-between gap-4 px-5 py-4 transition hover:bg-surface-hover focus-visible:focus-ring sm:px-6 [&::-webkit-details-marker]:hidden">
           <span>
             <span className="label-eyebrow block text-civic">
               {locale === "es" ? "Video de la reunión" : "Meeting video"}
@@ -145,7 +145,7 @@ export function MeetingVideoEmbed({
               {locale === "es" ? "Ver la grabación oficial" : "Watch the official recording"}
             </span>
           </span>
-          <span className="inline-flex items-center gap-1.5 rounded-md border border-black/10 bg-white px-2.5 py-1 text-sm font-bold text-black/65">
+          <span className="inline-flex items-center gap-1.5 rounded-md border border-black/10 bg-surface px-2.5 py-1 text-sm font-bold text-black/65">
             <span className="group-open:hidden">{locale === "es" ? "Mostrar video" : "Show video"}</span>
             <span className="hidden group-open:inline">{locale === "es" ? "Ocultar video" : "Hide video"}</span>
             <ChevronDown aria-hidden className="h-4 w-4 transition group-open:rotate-180" />
@@ -182,7 +182,7 @@ export function MeetingVideoEmbed({
 
           {additionalVideoLinks.length > 0 ? (
             <details className="group/links mt-3">
-              <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded-md border border-black/10 bg-white px-3 py-2 text-sm font-bold text-black/70 transition hover:border-civic/25 hover:bg-[#f7fbff] hover:text-civic focus-visible:focus-ring [&::-webkit-details-marker]:hidden">
+              <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded-md border border-black/10 bg-surface px-3 py-2 text-sm font-bold text-black/70 transition hover:border-civic/25 hover:bg-surface-hover hover:text-civic focus-visible:focus-ring [&::-webkit-details-marker]:hidden">
                 <span>
                   {locale === "es"
                     ? `${additionalVideoLinks.length} enlaces adicionales`

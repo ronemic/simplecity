@@ -52,7 +52,7 @@ function MapSkeleton({ label }: { label: string }) {
     >
       <div
         aria-hidden
-        className="absolute inset-0 animate-pulse bg-[linear-gradient(rgba(23,23,23,0.05)_1px,transparent_1px),linear-gradient(90deg,rgba(23,23,23,0.05)_1px,transparent_1px)] bg-[size:56px_56px]"
+        className="absolute inset-0 animate-pulse bg-[linear-gradient(rgb(var(--sc-black)/0.05)_1px,transparent_1px),linear-gradient(90deg,rgb(var(--sc-black)/0.05)_1px,transparent_1px)] bg-[size:56px_56px]"
       />
       <div className="absolute inset-0 flex items-center justify-center">
         <Loader2 aria-hidden className="h-6 w-6 animate-spin text-civic" />

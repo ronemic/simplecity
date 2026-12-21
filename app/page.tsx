@@ -202,11 +202,11 @@ export default async function Home({
   return (
     <div className="overflow-hidden">
       {showElectionPromo && !hasSearch ? (
-        <div className="border-b border-[#e7d5a6] bg-[#fdf6e3]">
+        <div className="border-b border-[#e7d5a6] dark:border-[#645834] bg-[#fdf6e3] dark:bg-[#333127]">
           <div className="section-shell py-2.5">
             <Link
               href={electionsPromoHref(jurisdiction, locale)}
-              className="inline-flex items-center gap-2 rounded-sm text-sm font-bold text-[#6b4e12] underline-offset-4 hover:underline focus-visible:focus-ring"
+              className="inline-flex items-center gap-2 rounded-sm text-sm font-bold text-[#6b4e12] dark:text-[#edd196] underline-offset-4 hover:underline focus-visible:focus-ring"
             >
               <Vote aria-hidden className="h-4 w-4 shrink-0" />
               <span>

@@ -8,6 +8,7 @@ import {
   MEETING_VIEW_STORAGE_KEY
 } from "@/lib/config/meetingView";
 import { LOCALE_COOKIE, LOCALE_STORAGE_KEY, type Locale } from "@/lib/i18n";
+import { THEME_STORAGE_KEY, applyTheme } from "@/lib/config/theme";
 
 const JURISDICTION_STORAGE_KEY = "simplecity.jurisdiction";
 
@@ -27,13 +28,15 @@ export function CookiePreferenceControls({ locale }: { locale: Locale }) {
       for (const storageKey of [
         LOCALE_STORAGE_KEY,
         JURISDICTION_STORAGE_KEY,
-        MEETING_VIEW_STORAGE_KEY
+        MEETING_VIEW_STORAGE_KEY,
+        THEME_STORAGE_KEY
       ]) {
         window.localStorage.removeItem(storageKey);
       }
     } catch {
       // Some browsers can block local storage. Cookie removal still succeeds.
     }
+    applyTheme();
 
     setCleared(true);
   }
@@ -45,8 +48,8 @@ export function CookiePreferenceControls({ locale }: { locale: Locale }) {
       </h2>
       <p className="mt-2 max-w-3xl text-sm font-semibold leading-6 text-black/65">
         {locale === "es"
-          ? "Puedes borrar el idioma, la jurisdicción y la vista de reuniones guardados en este dispositivo. SimpleCity volverá a usar sus valores predeterminados. Esto no desactiva Google Analytics ni retira intereses de Santa Bárbara."
-          : "You can clear the language, jurisdiction, and meeting-view choices saved on this device. SimpleCity will return to its defaults. This does not disable Google Analytics or withdraw Santa Barbara interests."}
+          ? "Puedes borrar el idioma, la jurisdicción, la vista de reuniones y el tema de color guardados en este dispositivo. SimpleCity volverá a usar sus valores predeterminados. Esto no desactiva Google Analytics ni retira intereses de Santa Bárbara."
+          : "You can clear the language, jurisdiction, meeting-view, and color-theme choices saved on this device. SimpleCity will return to its defaults. This does not disable Google Analytics or withdraw Santa Barbara interests."}
       </p>
       <div className="mt-4 flex flex-wrap items-center gap-3">
         <button className="action-secondary" onClick={clearPreferences} type="button">
@@ -54,7 +57,7 @@ export function CookiePreferenceControls({ locale }: { locale: Locale }) {
           {locale === "es" ? "Borrar preferencias" : "Clear preferences"}
         </button>
         {cleared ? (
-          <span className="inline-flex items-center gap-2 text-sm font-bold text-[#24613c]" role="status">
+          <span className="inline-flex items-center gap-2 text-sm font-bold text-[#24613c] dark:text-[#a6debc]" role="status">
             <CheckCircle2 aria-hidden className="h-4 w-4" />
             {locale === "es" ? "Preferencias borradas" : "Preferences cleared"}
           </span>

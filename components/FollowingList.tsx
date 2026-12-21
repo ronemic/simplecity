@@ -158,7 +158,7 @@ export function FollowingList({ locale }: { locale: Locale }) {
           </button>
         ) : null}
       </div>
-      {error ? <p className="mb-3 text-xs font-bold text-[#9f2a20]" role="status">{error}</p> : null}
+      {error ? <p className="mb-3 text-xs font-bold text-[#9f2a20] dark:text-[#eaa099]" role="status">{error}</p> : null}
 
       <div className="grid gap-4">
         {ordered.map((follow) => {
@@ -190,7 +190,7 @@ export function FollowingList({ locale }: { locale: Locale }) {
           return (
             <div key={follow.cardId}>
               {newEvents.length > 0 ? (
-                <div className="mb-2 rounded-lg border border-[#aabce6] bg-[#eef2ff] px-4 py-3">
+                <div className="mb-2 rounded-lg border border-[#aabce6] dark:border-[#2e416a] bg-[#eef2ff] dark:bg-[#1c263e] px-4 py-3">
                   <CardTimeline
                     events={newEvents}
                     locale={locale}

@@ -106,7 +106,7 @@ export function SantaBarbaraBodyHeading({
                 role="option"
                 aria-selected={isSelected}
                 pendingLabel={locale === "es" ? `Abriendo ${option.label}` : `Opening ${option.label}`}
-                className={`grid grid-cols-[1.25rem_1fr] gap-2 px-3 py-2.5 transition hover:bg-[#eef4f8] ${isSelected ? "bg-[#eef4f8]" : ""}`}
+                className={`grid grid-cols-[1.25rem_1fr] gap-2 px-3 py-2.5 transition hover:bg-menu-hover ${isSelected ? "bg-menu-hover" : ""}`}
               >
                 <Check aria-hidden className={`mt-0.5 h-4 w-4 text-civic ${isSelected ? "opacity-100" : "opacity-0"}`} />
                 <span>

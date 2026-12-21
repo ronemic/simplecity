@@ -6,6 +6,7 @@ import * as maplibregl from "maplibre-gl";
 import { DecisionPreviewModal } from "@/components/DecisionPreviewModal";
 import { lockBodyScroll } from "@/lib/utils/scrollLock";
 import type { DecisionMapPoint } from "@/lib/types";
+import { useTheme } from "@/components/useTheme";
 
 // Bundled chunks resolve MapLibre's own worker URL to a path that does not
 // exist, which leaves vector tiles and clustering blank. The worker is copied
@@ -24,6 +25,9 @@ const FIT_MAX_ZOOM = 14;
 // (10 awaiting + 1 approved + 1 other, say), and collapsing that into one
 // swatch claimed more than the data supports.
 const POINT_COLOR = "#d3533d";
+const CLUSTER_COLOR = "#12365f";
+// Navy is lost on the dark basemap; the brand blue still carries white text.
+const CLUSTER_COLOR_DARK = "#2457a6";
 const PIN_IMAGE = "decision-pin";
 const PIN_SELECTED_IMAGE = "decision-pin-selected";
 // Logical pin geometry. The tip sits on the bottom edge so `icon-anchor:
@@ -161,6 +165,9 @@ export function DecisionMapCanvas({
   fullscreenControls?: ReactNode;
 }) {
   const container = useRef<HTMLDivElement>(null);
+  // Switching theme rebuilds the map on the matching basemap. This component
+  // only renders in the browser, so the theme is known on its first render.
+  const isDark = useTheme() === "dark";
   const groups = useMemo(() => groupMapPoints(points), [points]);
   const groupsRef = useRef(groups);
   const mapRef = useRef<maplibregl.Map | null>(null);
@@ -168,6 +175,9 @@ export function DecisionMapCanvas({
   // Once the reader has driven the camera themselves, a filter change must not
   // yank them back to the full extent.
   const movedRef = useRef(false);
+  // Where the reader had moved the camera when the map was last torn down, so
+  // a theme switch, which rebuilds the map on the other basemap, keeps it.
+  const cameraRef = useRef<{ center: [number, number]; zoom: number } | null>(null);
   const styleLoadedRef = useRef(false);
   const [hasMoved, setHasMoved] = useState(false);
   const [ready, setReady] = useState(false);
@@ -222,13 +232,19 @@ export function DecisionMapCanvas({
     if (!container.current) return;
 
     let removed = false;
+    const camera = cameraRef.current;
+    cameraRef.current = null;
     const map = new maplibregl.Map({
       container: container.current,
       // A muted data-visualisation basemap keeps the markers legible against
       // it; the vector style also stays sharp on high-density screens.
-      style: `https://api.maptiler.com/maps/streets-v4/style.json?key=${encodeURIComponent(apiKey)}`,
-      bounds: boundsFor(groupsRef.current) || undefined,
-      fitBoundsOptions: { padding: FIT_PADDING, maxZoom: FIT_MAX_ZOOM },
+      style: `https://api.maptiler.com/maps/${isDark ? "streets-v4-dark" : "streets-v4"}/style.json?key=${encodeURIComponent(apiKey)}`,
+      ...(camera
+        ? { center: camera.center, zoom: camera.zoom }
+        : {
+            bounds: boundsFor(groupsRef.current) || undefined,
+            fitBoundsOptions: { padding: FIT_PADDING, maxZoom: FIT_MAX_ZOOM }
+          }),
       attributionControl: false,
       cooperativeGestures: true,
       locale: locale === "es" ? SPANISH_MAP_LOCALE : undefined
@@ -308,7 +324,7 @@ export function DecisionMapCanvas({
         source: SOURCE_ID,
         filter: ["has", "point_count"],
         paint: {
-          "circle-color": "#12365f",
+          "circle-color": isDark ? CLUSTER_COLOR_DARK : CLUSTER_COLOR,
           "circle-opacity": 0.16,
           "circle-radius": ["step", ["get", "decisions"], 22, 5, 27, 15, 33, 40, 40]
         }
@@ -320,7 +336,7 @@ export function DecisionMapCanvas({
         source: SOURCE_ID,
         filter: ["has", "point_count"],
         paint: {
-          "circle-color": "#12365f",
+          "circle-color": isDark ? CLUSTER_COLOR_DARK : CLUSTER_COLOR,
           "circle-radius": ["step", ["get", "decisions"], 15, 5, 19, 15, 24, 40, 30],
           "circle-stroke-width": 2.5,
           "circle-stroke-color": "#ffffff"
@@ -388,12 +404,16 @@ export function DecisionMapCanvas({
 
     return () => {
       removed = true;
+      if (movedRef.current) {
+        const center = map.getCenter();
+        cameraRef.current = { center: [center.lng, center.lat], zoom: map.getZoom() };
+      }
       mapRef.current = null;
       styleLoadedRef.current = false;
       setReady(false);
       map.remove();
     };
-  }, [apiKey, locale, markMoved]);
+  }, [apiKey, locale, markMoved, isDark]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -490,12 +510,12 @@ export function DecisionMapCanvas({
     <div
       className={
         isFullscreen
-          ? "fixed inset-0 z-[60] flex flex-col bg-white"
-          : "overflow-hidden rounded-lg border border-black/10 bg-white shadow-sm"
+          ? "fixed inset-0 z-[60] flex flex-col bg-surface"
+          : "overflow-hidden rounded-lg border border-black/10 bg-surface shadow-sm"
       }
     >
       {isFullscreen && fullscreenControls ? (
-        <div className="max-h-[45vh] shrink-0 overflow-y-auto border-b border-black/10 bg-white px-4 py-2">
+        <div className="max-h-[45vh] shrink-0 overflow-y-auto border-b border-black/10 bg-surface px-4 py-2">
           {fullscreenControls}
         </div>
       ) : null}
@@ -541,7 +561,7 @@ export function DecisionMapCanvas({
             ref={cardRef}
             tabIndex={-1}
             aria-live="polite"
-            className="floating-surface absolute bottom-12 left-3 right-3 z-10 max-h-[calc(100%-7rem)] overflow-y-auto bg-white/95 p-3 backdrop-blur focus:outline-none sm:bottom-3 sm:right-auto sm:max-h-[calc(100%-5rem)] sm:w-80 sm:p-4"
+            className="floating-surface absolute bottom-12 left-3 right-3 z-10 max-h-[calc(100%-7rem)] overflow-y-auto bg-surface/95 p-3 backdrop-blur focus:outline-none sm:bottom-3 sm:right-auto sm:max-h-[calc(100%-5rem)] sm:w-80 sm:p-4"
           >
             <div className="flex items-start justify-between gap-2">
               <p className="text-sm text-black/65">{selected.locationLabel}</p>
@@ -582,7 +602,7 @@ export function DecisionMapCanvas({
                       <button
                         type="button"
                         onClick={() => setPreviewPoint(point)}
-                        className="rounded-md text-left font-bold text-civic hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-civic focus-visible:ring-offset-2 focus-visible:ring-offset-white"
+                        className="rounded-md text-left font-bold text-civic hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-civic focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
                       >
                         {point.title}
                       </button>
@@ -610,7 +630,7 @@ export function DecisionMapCanvas({
               <button
                 type="button"
                 onClick={() => focusGroup(group)}
-                className="w-full rounded-md py-2 text-left font-semibold text-civic hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-civic focus-visible:ring-offset-2 focus-visible:ring-offset-white"
+                className="w-full rounded-md py-2 text-left font-semibold text-civic hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-civic focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
               >
                 {group.points.length === 1
                   ? `${group.points[0].title} — ${group.locationLabel}`

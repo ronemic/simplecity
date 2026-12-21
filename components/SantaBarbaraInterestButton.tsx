@@ -134,7 +134,9 @@ export function SantaBarbaraInterestButton({
 
   return (
     <div className="min-w-0">
-      <div className="flex items-center">
+      {/* The popover below is positioned against this row, so it lines up with
+          the start of the button pair. */}
+      <div className="relative flex items-center">
         <button
           aria-pressed={interested}
           className={cn(
@@ -161,7 +163,7 @@ export function SantaBarbaraInterestButton({
         </button>
         {/* Same shape on a card and on its own page, so the button row is
             consistent between the two views. */}
-        <div className="relative -ml-px" ref={disclosureRef}>
+        <div className="-ml-px" ref={disclosureRef}>
           <button
             aria-controls={disclosureId}
             aria-expanded={disclosureOpen}
@@ -176,11 +178,16 @@ export function SantaBarbaraInterestButton({
             <Info aria-hidden className="h-4 w-4" />
           </button>
           {disclosureOpen ? (
-            // Opens below and right-aligned, and narrower on small screens: it
-            // used to open rightward from a button that already sits at the
-            // card's right edge, so it ran off the card and the viewport.
-            <div className="absolute right-0 top-full z-40 mt-2 w-[14.5rem] sm:w-72" id={disclosureId}>
-              <p className="floating-surface bg-white p-3 text-left text-xs font-semibold leading-5 text-black/65">
+            // Opens below, left-aligned with the "I'm interested" button. The
+            // pair starts the card's action row, so the popover runs over the
+            // card; aligned to the info button's right edge it ran off the left
+            // of the screen. It stays inside disclosureRef in the DOM so a click
+            // in it does not count as an outside click.
+            <div
+              className="absolute left-0 top-full z-40 mt-2 w-72 max-w-[calc(100vw-2rem)]"
+              id={disclosureId}
+            >
+              <p className="floating-surface bg-surface p-3 text-left text-xs font-semibold leading-5 text-black/65">
                 {disclosure}{" "}
                 <Link
                   className="font-bold text-civic underline underline-offset-2"
@@ -194,7 +201,7 @@ export function SantaBarbaraInterestButton({
         </div>
       </div>
       {error ? (
-        <p className="mt-1.5 text-xs font-bold leading-5 text-[#9f2a20]" role="status">
+        <p className="mt-1.5 text-xs font-bold leading-5 text-[#9f2a20] dark:text-[#eaa099]" role="status">
           {error}
         </p>
       ) : null}

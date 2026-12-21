@@ -3,6 +3,7 @@ import "./globals.css";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { getConfiguredAppUrl } from "@/lib/appUrl";
 import { getRequestLocale } from "@/lib/i18n/server";
+import { THEME_INIT_SCRIPT } from "@/lib/config/theme";
 
 const SITE_DESCRIPTION = {
   en: "Easy-to-understand, source-linked summaries of local decisions, upcoming votes, and outcomes.",
@@ -49,7 +50,10 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export const viewport: Viewport = {
-  themeColor: "#2457a6"
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#2457a6" },
+    { media: "(prefers-color-scheme: dark)", color: "#0e1218" }
+  ]
 };
 
 export default async function RootLayout({
@@ -60,7 +64,12 @@ export default async function RootLayout({
   const locale = await getRequestLocale();
 
   return (
-    <html lang={locale} data-scroll-behavior="smooth">
+    // The theme script sets data-theme before hydration, so React must not
+    // treat it as a mismatch.
+    <html lang={locale} data-scroll-behavior="smooth" data-theme="light" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+      </head>
       {/* Extensions such as Grammarly add body attributes before hydration. */}
       <body className="font-sans antialiased" suppressHydrationWarning>
         {children}

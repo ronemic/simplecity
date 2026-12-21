@@ -343,7 +343,7 @@ export default async function MeetingDetailPage({
           <h1 className="page-title mt-3">{displayMeetingTitle(meeting, meetingTitleFallback, locale)}</h1>
           <p className="page-copy mt-3 text-base">{displayMeetingType(meeting, t(locale, "meetingTypeNotListed"), locale)}</p>
           {isAdvisoryPlanningMeeting ? (
-            <div className="mt-4 max-w-3xl rounded-lg border border-[#d6bd7d] bg-[#fff8e7] px-4 py-3 text-sm font-semibold leading-6 text-[#684b13]">
+            <div className="mt-4 max-w-3xl rounded-lg border border-[#d6bd7d] dark:border-[#615637] bg-[#fff8e7] dark:bg-[#333027] px-4 py-3 text-sm font-semibold leading-6 text-[#684b13] dark:text-[#eccf98]">
               <strong>{locale === "es" ? "Órgano asesor:" : "Advisory body:"}</strong>{" "}
               {locale === "es"
                 ? "las recomendaciones de la Comisión de Planificación no son decisiones finales del condado."

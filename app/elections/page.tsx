@@ -167,7 +167,7 @@ export default async function ElectionsPage({
                 className={cn(
                   "rounded-full border px-3 py-1 text-sm font-semibold",
                   current
-                    ? "border-civic bg-civic text-white"
+                    ? "border-civic bg-civic text-on-civic"
                     : "border-black/10 text-ink hover:border-civic/40 hover:text-civic"
                 )}
               >

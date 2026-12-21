@@ -53,10 +53,10 @@ export default async function CookiesPage({
                 title={es ? "Preferencias" : "Preferences"}
                 detail={
                   es
-                    ? "Idioma, jurisdicción y vista de reuniones. Se guardan hasta un año o hasta que las borres."
-                    : "Language, jurisdiction, and meeting view. Saved for up to one year or until you clear them."
+                    ? "Idioma, jurisdicción, vista de reuniones y tema de color. Se guardan hasta un año o hasta que las borres."
+                    : "Language, jurisdiction, meeting view, and color theme. Saved for up to one year or until you clear them."
                 }
-                examples="simplecity_locale, simplecity.jurisdiction, simplecity.meeting-view"
+                examples="simplecity_locale, simplecity.jurisdiction, simplecity.meeting-view, simplecity.theme"
               />
               <CookieType
                 title={es ? "Analítica" : "Analytics"}
@@ -115,7 +115,7 @@ export default async function CookiesPage({
 
 function CookieType({ title, detail, examples }: { title: string; detail: string; examples: string }) {
   return (
-    <article className="bg-white p-5 sm:p-6">
+    <article className="bg-surface p-5 sm:p-6">
       <h2 className="text-lg font-black text-ink">{title}</h2>
       <p className="mt-2 text-sm font-semibold leading-6 text-black/65">{detail}</p>
       <p className="mt-3 break-words font-mono text-xs font-bold text-civic">{examples}</p>
