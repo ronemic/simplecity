@@ -2399,3 +2399,12 @@ test("a run that cannot call the LLM keeps cached explanations for unchanged res
     cached.map((row) => row.summary)
   );
 });
+
+test("Santa Barbara's 'Approved and Referred' is an approval, not a referral", () => {
+  // The county's consent items read "Approved and Referred | Pass": approved, then
+  // sent to a department to carry out. Six stored outcomes said "Referred".
+  assert.equal(classifyDecisionOutcome("Approved and Referred | Pass"), "approved");
+  assert.equal(outcomeHeadline("approved", "Approved and Referred | Pass"), "Approved");
+  assert.equal(classifyDecisionOutcome("Referred to Committee"), "continued");
+  assert.equal(classifyDecisionOutcome("Motion to approve and refer failed"), "rejected");
+});
