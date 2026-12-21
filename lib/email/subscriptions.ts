@@ -514,15 +514,25 @@ export async function getActiveSubscribersForDigest(
   frequency: EmailFrequency = DEFAULT_EMAIL_FREQUENCY,
   supabase: SubscriptionClient = subscriptionSupabase()
 ) {
-  const { data, error } = await supabase
-    .from("email_subscribers")
-    .select("*,email_subscriptions(*)")
-    .eq("status", "active")
-    .order("created_at", { ascending: true });
+  // PostgREST caps a select at 1000 rows, so page through every active subscriber.
+  const pageSize = 1000;
+  const rows: EmailSubscriberWithSubscriptions[] = [];
+  for (let from = 0; ; from += pageSize) {
+    const { data, error } = await supabase
+      .from("email_subscribers")
+      .select("*,email_subscriptions(*)")
+      .eq("status", "active")
+      .order("created_at", { ascending: true })
+      .order("id", { ascending: true })
+      .range(from, from + pageSize - 1);
 
-  if (error) throw new Error(`Failed to load digest subscribers: ${error.message}`);
+    if (error) throw new Error(`Failed to load digest subscribers: ${error.message}`);
+    const page = (data || []) as EmailSubscriberWithSubscriptions[];
+    rows.push(...page);
+    if (page.length < pageSize) break;
+  }
 
-  return ((data || []) as EmailSubscriberWithSubscriptions[])
+  return rows
     .map((subscriber) => ({
       ...subscriber,
       email_subscriptions: (subscriber.email_subscriptions || []).filter(

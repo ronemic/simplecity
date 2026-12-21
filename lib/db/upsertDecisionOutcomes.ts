@@ -414,11 +414,14 @@ export async function reconcileDecisionOutcomesForMeeting(
     }
   }
   const explanations = new Map<string, { summary: string; nextStep: string | null }>();
-  if (
-    options.explainWithLlm &&
-    resolved.selected.length > 0 &&
-    hasDecisionOutcomeExplanationProvider()
-  ) {
+  // Cached explanations are reused even when this run may not call the LLM
+  // (budget exhausted or no provider). Otherwise a starved run would replace
+  // every good explanation with rule-based copy for an unchanged result.
+  const canExplainWithLlm = Boolean(
+    options.explainWithLlm && hasDecisionOutcomeExplanationProvider()
+  );
+  // A run that persists nothing and cannot call the LLM has nothing to protect.
+  if (resolved.selected.length > 0 && (canExplainWithLlm || options.persist !== false)) {
     const selectedCardIds = resolved.selected.map((proposal) => proposal.cardId);
     let cachedByCardId = new Map<string, CachedOutcomeExplanation>();
 
@@ -471,7 +474,7 @@ export async function reconcileDecisionOutcomesForMeeting(
     }
 
     try {
-      if (explanationTargets.length > 0) {
+      if (canExplainWithLlm && explanationTargets.length > 0) {
         const generated = await generateDecisionOutcomeExplanations(
           explanationTargets.map((proposal) => ({
             id: proposal.cardId,

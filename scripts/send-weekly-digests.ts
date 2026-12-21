@@ -42,6 +42,7 @@ import type {
 type DigestOptions = {
   dryRun: boolean;
   limitSubscribers: number | null;
+  runStartedAt: string;
 };
 
 const DIGEST_CARD_MEETING_COLUMNS =
@@ -117,7 +118,8 @@ function getOptions(): DigestOptions {
 
   return {
     dryRun: hasFlag("dry-run"),
-    limitSubscribers
+    limitSubscribers,
+    runStartedAt: new Date().toISOString()
   };
 }
 
@@ -424,17 +426,32 @@ async function sendDigestForSubscriber(
     return { sent: false, cardCount: cards.length, resultCount };
   }
 
-  const sentAt = new Date().toISOString();
+  // The run's start time, not the send time: a card created while this run was
+  // querying would otherwise fall before the new timestamp and never be mailed.
+  const sentAt = options.runStartedAt;
   const result = await sendNewPostsDigestEmail({
     to: subscriber.email,
     cards,
     appUrl: getEmailConfig().appUrl,
     selectionLabel: subscriptionLabel(updatedSubscriptions),
     spanishSelectionLabel: subscriptionLabel(updatedSubscriptions, "es"),
-    unsubscribeUrl: unsubscribeUrl(subscriber.unsubscribe_token)
+    unsubscribeUrl: unsubscribeUrl(subscriber.unsubscribe_token),
+    // A re-run the same day (after a failure below) must not mail this digest again.
+    idempotencyKey: `digest-${subscriber.id}-${sentAt.slice(0, 10)}`
   });
 
-  await updateSubscriptionDigestTimestamp(subscriptionIds, sentAt);
+  // The email is out. From here on, a bookkeeping failure must not be reported
+  // as a failed send, or a re-run would mail the same digest again.
+  try {
+    await updateSubscriptionDigestTimestamp(subscriptionIds, sentAt);
+  } catch {
+    await updateSubscriptionDigestTimestamp(subscriptionIds, sentAt).catch(() => {
+      console.error(
+        "Sent a digest but could not advance its timestamp. Details were omitted from public logs."
+      );
+      process.exitCode = 1;
+    });
+  }
   await recordDigestDelivery({
     subscriberId: subscriber.id,
     jurisdictionSlugs: jurisdictionSlugs as JurisdictionSlug[],
@@ -442,6 +459,8 @@ async function sendDigestForSubscriber(
     status: "sent",
     providerMessageId: result.id,
     sentAt
+  }).catch(() => {
+    console.error("Sent a digest but could not record it. Details were omitted from public logs.");
   });
   console.log(
     `Sent ${cards.length} civic update(s), including ${resultCount} verified result(s), to a subscriber.`

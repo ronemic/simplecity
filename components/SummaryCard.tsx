@@ -39,6 +39,7 @@ import { isAwaitingDecisionResult } from "@/lib/utils/decisionResultFilter";
 import { SantaBarbaraInterestButton } from "@/components/SantaBarbaraInterestButton";
 import { latestIsoTimestamp, SANTA_BARBARA_INTEREST_JURISDICTION } from "@/lib/interests/santaBarbara";
 import { isSantaBarbaraPlanningCard } from "@/lib/utils/santaBarbaraBody";
+import { safeHttpUrl } from "@/lib/utils/safeUrl";
 
 function compactList(items: string[] | null | undefined, locale: Locale) {
   if (!items || items.length === 0) return t(locale, "notListed");
@@ -590,9 +591,9 @@ export function SummaryCard({
                   {t(locale, "meetingPage")}
                 </PendingLink>
               ) : null}
-              {card.source_url ? (
+              {safeHttpUrl(card.source_url) ? (
                 <a
-                  href={card.source_url}
+                  href={safeHttpUrl(card.source_url)!}
                   target="_blank"
                   rel="noreferrer"
                   className="action-link"

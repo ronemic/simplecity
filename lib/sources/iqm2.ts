@@ -858,6 +858,11 @@ export async function scrapeIqm2Meetings(
       await extractVisibleIqm2MeetingsWithRetry(page, jurisdiction, log)
     )
       .map((meeting) => withEffectiveSourceMeetingStatus(meeting));
+    // The portal always lists meetings. Zero rows before any window filter means
+    // the page layout changed or did not render, not a quiet calendar.
+    if (meetings.length === 0) {
+      throw new Error("IQM2 portal loaded but no meeting rows could be read; the page layout may have changed.");
+    }
     if (!options.allVisible) {
       meetings = filterMeetingsToWindow(meetings, options);
       log(

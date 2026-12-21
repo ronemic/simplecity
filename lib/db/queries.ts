@@ -2076,15 +2076,23 @@ const getCachedMeetings = unstable_cache(
     const results = await Promise.all(
       projects.map(async (project) => {
         const { supabase } = project;
-        const query = supabase
-          .from("meetings")
-          .select(PUBLIC_MEETING_LIST_COLUMNS)
-          .in("jurisdiction_slug", projectSlugs(project))
-          .order("meeting_datetime", { ascending: false, nullsFirst: false });
-
-        const { data, error } = await query;
-
-        if (error) {
+        // Search and body filters run in memory, so read every page: a single
+        // select stops at PostgREST's 1000-row cap and drops older meetings.
+        let data: MeetingRow[];
+        try {
+          data = await readAllPages<MeetingRow>((from, to) =>
+            supabase
+              .from("meetings")
+              .select(PUBLIC_MEETING_LIST_COLUMNS)
+              .in("jurisdiction_slug", projectSlugs(project))
+              .order("meeting_datetime", { ascending: false, nullsFirst: false })
+              .order("id", { ascending: true })
+              .range(from, to) as unknown as PromiseLike<{
+                data: MeetingRow[] | null;
+                error: { message: string } | null;
+              }>
+          );
+        } catch (error) {
           logQueryError(`Failed to load ${projectLabel(project)} meetings`, error);
           return [] as MeetingRow[];
         }

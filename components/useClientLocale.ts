@@ -4,7 +4,6 @@ import { useEffect, useState } from "react";
 import {
   LOCALE_CHANGE_EVENT,
   LOCALE_COOKIE,
-  LOCALE_STORAGE_KEY,
   normalizeLocale,
   type Locale
 } from "@/lib/i18n";
@@ -31,11 +30,10 @@ export function useClientLocale(initialLocale: Locale) {
       document.documentElement.lang = normalized;
     }
 
-    try {
-      syncLocale(window.localStorage.getItem(LOCALE_STORAGE_KEY));
-    } catch {
-      syncLocale();
-    }
+    // The cookie follows every language change, including ?lang= links (set by
+    // the proxy), which never touch localStorage. Reading localStorage here
+    // could put the footer in a different language than the page.
+    syncLocale();
 
     function handleLocaleChange(event: Event) {
       syncLocale((event as CustomEvent<{ locale?: string }>).detail?.locale);

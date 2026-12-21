@@ -222,7 +222,8 @@ async function downloadAttachment(document: PrimeGovDocument, directory: string,
   // Presentations and spreadsheets stay linked; only PDFs feed text extraction.
   if (bytes.subarray(0, 5).toString("latin1") !== "%PDF-") return false;
   if (bytes.length > MAX_ATTACHMENT_BYTES) throw new Error("Attachment is too large.");
-  const id = new URL(document.url).searchParams.get("historyId") || "attachment";
+  const historyId = new URL(document.url).searchParams.get("historyId") || "";
+  const id = /^[A-Za-z0-9_-]+$/.test(historyId) ? historyId : "attachment";
   const target = path.join(directory, `solvang-${meetingId}-${id}.pdf`);
   await fs.mkdir(directory, { recursive: true });
   await fs.writeFile(`${target}.tmp`, bytes);

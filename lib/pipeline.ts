@@ -623,7 +623,9 @@ async function runSimpleCityPipelineInternal(
       errors.push(message);
       log(message);
 
-      if (jurisdiction.slug !== "foster-city") {
+      // Foster City may run locally without a database; in CI a missing client
+      // means a rotated or deleted secret and nothing would be saved.
+      if (jurisdiction.slug !== "foster-city" || process.env.CI) {
         return {
           runId: null,
           status: "failed",
@@ -1281,6 +1283,27 @@ async function runSimpleCityPipelineInternal(
             } catch (error) {
               initialSummaryError = error;
             }
+            // Without agenda items there is nothing for item-level recovery to
+            // cover. Persisting the empty result would checkpoint the summary
+            // hash and skip this meeting on every later run, so fail it here and
+            // let the next run try again.
+            if (
+              initialSummaryError &&
+              agendaItemsRequiringCards(generationMeeting).length === 0
+            ) {
+              // A starved request (budget, rate limit, deadline) is retried by a
+              // later run without failing this one, like other unsummarized
+              // meetings. A real model failure is reported.
+              if (!isStarvedSummaryError(initialSummaryError)) throw initialSummaryError;
+              log(
+                `Left ${item.meeting.title} unsummarized for a later run; the LLM request did not start: ${
+                  initialSummaryError instanceof Error ? initialSummaryError.message : String(initialSummaryError)
+                }`
+              );
+              if (persistSummaries && item.existingCardCount > 0) await reconcileOutcomesForItem(item);
+              if (isLlmProcessBudgetExceededError(initialSummaryError)) return "budget-exhausted";
+              return isLlmRateLimitError(initialSummaryError) ? "rate-limit" : "ok";
+            }
 
             const coverage = await completeAgendaItemCoverage(
               generationMeeting,
@@ -1365,6 +1388,7 @@ async function runSimpleCityPipelineInternal(
                       preserveMeetingTranslation: Boolean(itemSelection?.retainedItemIds.length),
                       itemInputHashes: itemSelection?.inputHashes,
                       itemFallbackAttempts,
+                      keepDetailedCardsOverFallback: summaryRunWasStarved,
                       summarySourceHash: item.summarySourceHash
                     }
                   )
@@ -1602,7 +1626,7 @@ async function runSimpleCityPipelineInternal(
 
     if (canPersist && supabase && runId) {
       try {
-        await supabase
+        const { error: runUpdateError } = await supabase
           .from("scraper_runs")
           .update({
             finished_at: new Date().toISOString(),
@@ -1616,6 +1640,7 @@ async function runSimpleCityPipelineInternal(
             logs
           })
           .eq("id", runId);
+        if (runUpdateError) throw new Error(runUpdateError.message);
       } catch (error) {
         const message = error instanceof Error ? error.message : "Unknown scraper_runs update error";
         errors.push(message);
@@ -1642,7 +1667,7 @@ async function runSimpleCityPipelineInternal(
 
     if (canPersist && supabase && runId) {
       try {
-        await supabase
+        const { error: runUpdateError } = await supabase
           .from("scraper_runs")
           .update({
             finished_at: new Date().toISOString(),
@@ -1656,6 +1681,9 @@ async function runSimpleCityPipelineInternal(
             logs
           })
           .eq("id", runId);
+        if (runUpdateError) {
+          log(`Failed to update scraper run record: ${runUpdateError.message}`);
+        }
       } catch {
         // If scraper run persistence is unavailable, fall through and return the in-memory result.
       }

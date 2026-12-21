@@ -1335,6 +1335,10 @@ test("reconciles all ten May 12 outcomes to their existing agenda cards", async 
       }
       assert.equal(table, "decision_outcomes");
       return {
+        // Cached explanations are looked up even without an LLM provider.
+        select() {
+          return { async in() { return { data: [], error: null }; } };
+        },
         upsert(rows: Array<Record<string, unknown>>, options: { onConflict?: string }) {
           persistedRows = rows;
           persistenceConflictTarget = options.onConflict || null;
@@ -2342,4 +2346,56 @@ test("a recessed meeting is not a passed committee motion", () => {
   assert.equal(recessed.kind, "continued");
   assert.equal(recessed.canonicalStatus, "continued");
   assert.equal(recessed.headline, "Meeting recessed");
+});
+
+test("a run that cannot call the LLM keeps cached explanations for unchanged results", async () => {
+  const meetingRecord = menloParkMay12Meeting();
+  const agendaTitles = new Map(
+    (meetingRecord.items || []).map((item) => [item.agendaNumber, item.title || ""])
+  );
+  const cardRows = ["F1", "F2", "F3", "F4", "F5", "G1", "G2", "H1", "H2", "H3"].map(
+    (agendaNumber, index) => ({
+      id: `may12-card-${agendaNumber}`,
+      agenda_item: agendaTitles.get(agendaNumber),
+      source_url: meetingRecord.sourceUrl,
+      is_published: true,
+      created_at: `2026-05-${String(index + 1).padStart(2, "0")}T12:00:00.000Z`
+    })
+  );
+  const run = async (cached: Array<Record<string, unknown>>) => {
+    let persisted: Array<Record<string, unknown>> = [];
+    const supabase = {
+      from(table: string) {
+        if (table === "summary_cards") {
+          return { select() { return { async eq() { return { data: cardRows, error: null }; } }; } };
+        }
+        return {
+          select() { return { async in() { return { data: cached, error: null }; } }; },
+          upsert(rows: Array<Record<string, unknown>>) {
+            persisted = rows;
+            return { async select() { return { data: rows.map((_, index) => ({ id: `o-${index}` })), error: null }; } };
+          }
+        };
+      }
+    };
+    await reconcileDecisionOutcomesForMeeting(supabase as never, meetingRecord.id, meetingRecord, null, {
+      explainWithLlm: false
+    });
+    return persisted;
+  };
+
+  const first = await run([]);
+  assert.equal(first.length, 10);
+  const cached = first.map((row) => ({
+    summary_card_id: row.summary_card_id,
+    source_hash: row.source_hash,
+    summary: `Earlier LLM explanation for ${row.summary_card_id}.`,
+    next_step: null
+  }));
+
+  const second = await run(cached);
+  assert.deepEqual(
+    second.map((row) => row.summary),
+    cached.map((row) => row.summary)
+  );
 });

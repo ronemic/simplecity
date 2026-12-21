@@ -13,6 +13,7 @@ import {
   summaryCardWriteBatches
 } from "@/lib/db/upsertMeetings";
 import type { SimpleCityCard, SimpleCitySummary } from "@/lib/types";
+import { officialSourceFallbackExplanation } from "@/lib/utils/summaryFallback";
 
 const placeholderCleanupMigration = readFileSync(
   new URL(
@@ -666,6 +667,71 @@ test("updates changed content on a uniquely matched legacy card before marking t
   assert.equal(updatedRows[0].what_is_happening, incomingCard.whatIsHappening[0]);
   assert.equal(persisted[0].id, legacyCard.id);
   assert.equal(meetingUpdates[0].summarized_source_hash, "new-source-hash");
+});
+
+test("never replaces a detailed card with an official-source fallback card", async () => {
+  const updatedRows: Array<Record<string, unknown>> = [];
+  const insertedRows: Array<Record<string, unknown>> = [];
+  const fallbackCard = {
+    ...card(9),
+    sourceItemId: "item-9",
+    whyItMatters: officialSourceFallbackExplanation("generation_failed", "en")
+  };
+  const detailedCard = {
+    id: "detailed-card",
+    source_item_id: "item-9",
+    agenda_item: fallbackCard.agendaItem,
+    source_url: fallbackCard.source,
+    is_published: true,
+    is_featured: false,
+    admin_notes: null,
+    why_it_matters: "The contract sets park maintenance costs for three years."
+  };
+
+  const supabase = {
+    from(table: string) {
+      if (table === "meetings") {
+        return {
+          update() {
+            return { async eq() { return { error: null }; } };
+          }
+        };
+      }
+      return {
+        select(columns: string) {
+          if (columns === "source_item_id" || columns === "model_input_text") {
+            return { async limit() { return { data: [], error: null }; } };
+          }
+          return { async eq() { return { data: [detailedCard], error: null }; } };
+        },
+        update(values: Record<string, unknown>) {
+          updatedRows.push(values);
+          throw new Error("a detailed card must not be updated with a fallback");
+        },
+        insert(rows: Array<Record<string, unknown>>) {
+          insertedRows.push(...rows);
+          return { async select() { return { data: [], error: null }; } };
+        },
+        upsert() {
+          return { async select() { return { data: [], error: null }; } };
+        },
+        delete() {
+          return { async eq() { return { error: null }; }, async in() { return { error: null }; } };
+        }
+      };
+    }
+  };
+
+  await appendSummaryCardsForMeeting(
+    supabase as never,
+    "meeting-starved",
+    { ...summary(0), cards: [fallbackCard] },
+    { response: "fallback" },
+    { sourceHash: "new-source-hash", preserveMeetingTranslation: true, keepDetailedCardsOverFallback: true }
+  );
+
+  assert.equal(updatedRows.length, 0);
+  assert.equal(insertedRows.length, 0);
 });
 
 test("does not treat a shared meeting source URL as legacy card identity", async () => {

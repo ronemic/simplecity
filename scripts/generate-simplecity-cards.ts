@@ -77,6 +77,7 @@ async function main() {
         title: meeting.title,
         error: error instanceof Error ? error.message : "Unknown LLM error"
       });
+      process.exitCode = 1;
     }
   }
 

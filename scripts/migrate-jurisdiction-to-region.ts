@@ -138,8 +138,10 @@ async function readRows(
 ) {
   const rows: Row[] = [];
   for (let from = 0; ; from += PAGE_SIZE) {
-    let query = supabase.from(table).select("*").range(from, from + PAGE_SIZE - 1);
+    // Offset paging needs a stable order, or rows can be skipped or read twice.
+    let query = supabase.from(table).select("*");
     if (filter) query = query.eq(filter.column, filter.value);
+    query = query.order("id", { ascending: true }).range(from, from + PAGE_SIZE - 1);
     const { data, error } = await query;
     if (error) throw new Error(`Failed reading ${table}: ${error.message}`);
     rows.push(...((data || []) as Row[]));

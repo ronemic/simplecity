@@ -21,6 +21,7 @@ import {
   getServiceSupabaseClientForJurisdiction
 } from "@/lib/config/jurisdictions";
 import { CIVIC_TIME_ZONE, hasExplicitClockTime, parseMeetingDate } from "@/lib/utils/date";
+import { readAllPages } from "@/lib/db/readAllPages";
 
 const args = process.argv.slice(2);
 const apply = args.includes("--apply");
@@ -70,15 +71,21 @@ for (const jurisdiction of getJurisdictions()) {
     continue;
   }
 
-  const { data, error } = await supabase
-    .from("meetings")
-    .select("id,jurisdiction_slug,title,date_text,time_text,meeting_datetime")
-    .eq("jurisdiction_slug", jurisdiction.slug)
-    .not("date_text", "is", null)
-    .limit(10000);
-
-  if (error) {
-    console.error(`  ${jurisdiction.slug}: ${error.message}`);
+  // .limit() above 1000 is silently capped by PostgREST; page every row.
+  let data: Row[];
+  try {
+    data = await readAllPages<Row>((from, to) =>
+      supabase
+        .from("meetings")
+        .select("id,jurisdiction_slug,title,date_text,time_text,meeting_datetime")
+        .eq("jurisdiction_slug", jurisdiction.slug)
+        .not("date_text", "is", null)
+        .order("id", { ascending: true })
+        .range(from, to) as unknown as PromiseLike<{ data: Row[] | null; error: { message: string } | null }>
+    );
+  } catch (error) {
+    console.error(`  ${jurisdiction.slug}: ${error instanceof Error ? error.message : String(error)}`);
+    process.exitCode = 1;
     continue;
   }
 
@@ -119,7 +126,10 @@ for (const jurisdiction of getJurisdictions()) {
       .update({ meeting_datetime: recomputed })
       .eq("id", row.id);
 
-    if (updateError) console.error(`    WRITE FAILED: ${updateError.message}`);
+    if (updateError) {
+      console.error(`    WRITE FAILED: ${updateError.message}`);
+      process.exitCode = 1;
+    }
     else written += 1;
   }
 }

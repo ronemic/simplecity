@@ -1,3 +1,4 @@
+import { isCardUuid } from "@/lib/follows/followedCards";
 import type { Metadata } from "next";
 import Link from "@/components/SiteNavigation";
 import { ArrowLeft } from "lucide-react";
@@ -26,7 +27,7 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const [{ id }, query] = await Promise.all([params, searchParams]);
   const locale = await getPageLocale(query.lang);
-  const card = await getPublishedCard(id, locale);
+  const card = isCardUuid(id) ? await getPublishedCard(id, locale) : null;
   if (!card) {
     return { title: locale === "es" ? "Decisión no encontrada | SimpleCity" : "Card not found | SimpleCity" };
   }
@@ -56,6 +57,7 @@ export default async function SharedCardPage({
   params: Promise<{ id: string }>;
 }) {
   const [{ id }, locale] = await Promise.all([params, getRequestLocale()]);
+  if (!isCardUuid(id)) notFound();
   const card = await getPublishedCard(id, locale);
   if (!card) notFound();
   const events = await getCardEvents(card);

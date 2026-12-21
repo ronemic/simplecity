@@ -30,6 +30,7 @@ import { parseMeetingDate } from "@/lib/utils/date";
 import { areLikelySameAgendaItem } from "@/lib/utils/agendaItemIdentity";
 import { summaryPointsStorageText } from "@/lib/utils/summaryPoints";
 import { hasPublishableCardContent } from "@/lib/utils/cardContent";
+import { officialSourceFallbackReason } from "@/lib/utils/summaryFallback";
 import {
   isStructuralAgendaHeading,
   isStructuralAgendaHeadingText
@@ -77,7 +78,8 @@ type CardWithSummaryIndex = {
   summaryIndex: number;
 };
 
-type ExistingAppendCard = InsertedCardIdentity & PreservedCardAdminState;
+type ExistingAppendCard = InsertedCardIdentity &
+  PreservedCardAdminState & { why_it_matters?: string | null };
 
 type AgendaAvailabilityCard = {
   agendaItem?: string | null;
@@ -1517,13 +1519,18 @@ export async function appendSummaryCardsForMeeting(
     itemInputHashes?: ReadonlyMap<string, string>;
     itemFallbackAttempts?: ReadonlyMap<string, number>;
     preserveMeetingTranslation?: boolean;
+    /**
+     * The run never reached the model (budget, rate limit or deadline), so its
+     * fallback cards say nothing about the item. Keep detailed cards instead.
+     */
+    keepDetailedCardsOverFallback?: boolean;
   } = {}
 ) {
   const sourceItemIdAvailable = await supportsSourceItemId(supabase);
   const modelInputAvailable = await supportsModelInputText(supabase);
   const existingColumns: string = sourceItemIdAvailable
-    ? "id,source_item_id,agenda_item,source_url,is_published,is_featured,admin_notes"
-    : "id,agenda_item,source_url,is_published,is_featured,admin_notes";
+    ? "id,source_item_id,agenda_item,source_url,is_published,is_featured,admin_notes,why_it_matters"
+    : "id,agenda_item,source_url,is_published,is_featured,admin_notes,why_it_matters";
   const { data: existingCards, error: existingError } = await supabase
     .from("summary_cards")
     .select(existingColumns)
@@ -1709,6 +1716,19 @@ export async function appendSummaryCardsForMeeting(
     }
     if (claimedExistingIds.has(existing.id)) continue;
     claimedExistingIds.add(existing.id);
+    // A starved run must not replace a detailed card with an official-source
+    // fallback. Keeping the old row also keeps its old input hash, so a later
+    // run selects the item again; starved runs spend no attempts, so this
+    // cannot loop on paid requests. After a real failed attempt the fallback
+    // still replaces the card and the attempt cap applies.
+    if (
+      options.keepDetailedCardsOverFallback &&
+      officialSourceFallbackReason(entry.card.whyItMatters) &&
+      existing.why_it_matters?.trim() &&
+      !officialSourceFallbackReason(existing.why_it_matters)
+    ) {
+      continue;
+    }
 
     const row = cardInsertRow(
       meetingId,
@@ -1809,7 +1829,7 @@ export async function writeAuditLog(
     after?: unknown;
   }
 ) {
-  await supabase.from("admin_audit_log").insert({
+  const { error } = await supabase.from("admin_audit_log").insert({
     admin_email: input.adminEmail,
     action: input.action,
     entity_type: input.entityType,
@@ -1818,4 +1838,5 @@ export async function writeAuditLog(
     before: input.before || null,
     after: input.after || null
   });
+  if (error) throw new Error(`Failed to write audit log: ${error.message}`);
 }

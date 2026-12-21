@@ -7,15 +7,32 @@ import {
   rateLimitedResponse
 } from "@/lib/security/rateLimit";
 
-test("uses the deployment-provided client IP for rate limiting", () => {
+test("uses the Cloudflare client IP for rate limiting", () => {
   const request = new Request("https://simplecity.example/api/admin/login", {
     headers: {
-      "x-vercel-forwarded-for": "203.0.113.10, 10.0.0.1",
+      "cf-connecting-ip": "203.0.113.10",
       "x-forwarded-for": "198.51.100.20"
     }
   });
 
   assert.equal(getRequestIp(request), "203.0.113.10");
+});
+
+test("ignores a client-sent x-vercel-forwarded-for header off Vercel", () => {
+  const previous = process.env.VERCEL;
+  delete process.env.VERCEL;
+  try {
+    const request = new Request("https://simplecity.example/api/admin/login", {
+      headers: {
+        "x-vercel-forwarded-for": "192.0.2.99",
+        "x-forwarded-for": "198.51.100.20"
+      }
+    });
+
+    assert.equal(getRequestIp(request), "198.51.100.20");
+  } finally {
+    if (previous !== undefined) process.env.VERCEL = previous;
+  }
 });
 
 test("rate-limit responses include a retry delay", async () => {

@@ -304,6 +304,7 @@ async function main() {
           "id,summary_card_id,meeting_id,kind,headline,summary,vote,next_step,decided_at,source_url,source_text,matched_item_key,match_method,match_score"
         )
         .eq("jurisdiction_slug", jurisdiction.slug)
+        .order("id", { ascending: true })
         .range(from, to),
       `${jurisdiction.name} outcome read failed`
     );
@@ -317,6 +318,7 @@ async function main() {
         .eq("jurisdiction_slug", jurisdiction.slug)
         .eq("is_published", true)
         .eq("meetings.status", "Past")
+        .order("id", { ascending: true })
         .range(from, to),
       `${jurisdiction.name} card read failed`
     );
@@ -350,6 +352,7 @@ async function main() {
         .select("id")
         .eq("jurisdiction_slug", jurisdiction.slug)
         .eq("status", "Past")
+        .order("id", { ascending: true })
         .range(from, to),
       `${jurisdiction.name} past meeting read failed`
     );
@@ -360,6 +363,7 @@ async function main() {
         .select("meeting_id,extracted_text")
         .eq("jurisdiction_slug", jurisdiction.slug)
         .in("type", ["Minutes", "Accessible Minutes"])
+        .order("id", { ascending: true })
         .range(from, to),
       `${jurisdiction.name} minutes read failed`
     );

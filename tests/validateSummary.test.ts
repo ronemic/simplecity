@@ -1387,3 +1387,80 @@ test("funding-source names end before subsequent clauses", () => {
   assert.equal(validateClaim("The park contract costs $100, funded by the General Fund.", joint).cards.length, 0);
   assert.equal(validateClaim("The park contract costs $100, funded by the General Fund and the Community Benefit Fund.", joint).cards.length, 1);
 });
+
+test("an evening meeting's day-prior deadline is the previous Pacific day", () => {
+  const meeting = itemScopedMeeting();
+  const issues: Array<{ reason: string; value?: string }> = [];
+  // 6 PM Pacific is already the next day in UTC.
+  meeting.dateText = "August 11, 2026 6:00 PM";
+  meeting.llmInputText = [
+    "Current agenda and meeting-wide participation context:",
+    "Written comments may be emailed by 5:00 PM on the day prior to the meeting.",
+    "Current meeting agenda items (use each block only for its named item):",
+    meeting.llmInputText
+  ].join("\n");
+
+  const result = validateSimpleCitySummary(
+    {
+      ...baseSummary,
+      cards: [groundedCard({
+        sourceItemId: "item-parks",
+        commentWindow: {
+          opens: "Not listed in the source document.",
+          closes: "5:00 PM on August 10, 2026"
+        }
+      })]
+    },
+    validationOptionsForMeeting(meeting, (issue) => issues.push(issue))
+  );
+
+  assert.equal(result.cards.length, 1, JSON.stringify(issues));
+});
+
+test("keeps two distinct source items that share a title", () => {
+  const meeting = itemScopedMeeting();
+  const title = "Conference with Legal Counsel - Existing Litigation";
+  meeting.items = (meeting.items || []).map((item) => ({ ...item, title, action: null, rowText: title }));
+  meeting.llmInputText = `${title}\n${title}`;
+  const issues: Array<{ reason: string; value?: string }> = [];
+  const card = (sourceItemId: string) => groundedCard({
+    sourceItemId,
+    agendaItem: title,
+    whatIsHappening: ["The council will meet privately with its lawyers about existing litigation."],
+    whyItMatters: "The council gets legal advice about a lawsuit.",
+    whoItAffects: ["residents"],
+    categoryTags: ["Parks & Environment"],
+    status: "Under discussion"
+  });
+
+  const result = validateSimpleCitySummary(
+    { ...baseSummary, cards: [card("item-parks"), card("item-roads")] },
+    validationOptionsForMeeting(meeting, (issue) => issues.push(issue))
+  );
+
+  assert.deepEqual(
+    result.cards.map((entry) => entry.sourceItemId),
+    ["item-parks", "item-roads"],
+    JSON.stringify(issues)
+  );
+});
+
+test("rejects a Passed card when the official record shows the item was continued", () => {
+  const meeting = itemScopedMeeting();
+  meeting.status = "Past";
+  meeting.items = (meeting.items || []).map((item) =>
+    item.externalId === "item-parks" ? { ...item, action: "CONTINUED", result: "Pass" } : item
+  );
+  const issues: Array<{ reason: string }> = [];
+  const result = validateSimpleCitySummary(
+    {
+      ...baseSummary,
+      meetingSummary: { ...baseSummary.meetingSummary, status: "Past" },
+      cards: [groundedCard({ sourceItemId: "item-parks", status: "Passed" })]
+    },
+    validationOptionsForMeeting(meeting, (issue) => issues.push(issue))
+  );
+
+  assert.equal(result.cards.length, 0);
+  assert.ok(issues.some((issue) => /continued/.test(issue.reason)), JSON.stringify(issues));
+});

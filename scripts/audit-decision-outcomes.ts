@@ -1,4 +1,5 @@
 import "@/lib/env/bootstrap";
+import { readAllPages } from "@/lib/db/readAllPages";
 import {
   getJurisdictionBySlug,
   getJurisdictions,
@@ -41,10 +42,21 @@ async function main() {
           .eq("jurisdiction_slug", jurisdiction.slug)
           .eq("is_published", true)
           .eq("meetings.status", "Past"),
-        supabase
-          .from("decision_outcomes")
-          .select("id,summary,source_text")
-          .eq("jurisdiction_slug", jurisdiction.slug)
+        // Every outcome, not PostgREST's first 1000.
+        readAllPages<{ id: string; summary: string; source_text: string }>((from, to) =>
+          supabase
+            .from("decision_outcomes")
+            .select("id,summary,source_text")
+            .eq("jurisdiction_slug", jurisdiction.slug)
+            .order("id", { ascending: true })
+            .range(from, to) as unknown as PromiseLike<{
+              data: Array<{ id: string; summary: string; source_text: string }> | null;
+              error: { message: string } | null;
+            }>
+        ).then(
+          (data) => ({ data, error: null as { message: string } | null }),
+          (error: Error) => ({ data: null, error: { message: error.message } })
+        )
       ]);
     if (cardError) throw new Error(`${jurisdiction.name} card audit failed: ${cardError.message}`);
     if (outcomeError) throw new Error(`${jurisdiction.name} outcome audit failed: ${outcomeError.message}`);

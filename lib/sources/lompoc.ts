@@ -148,18 +148,35 @@ export async function scrapeLompocMeetings(options: ScrapePortalOptions & { juri
     if (oldestDate && new Date(oldestDate).getTime() < window.start) break;
   }
   const inWindow = filterMeetingsToWindow(Array.from(discovered.values()), options);
-  const selected = typeof options.limit === "number" ? inWindow.slice(0, options.limit) : inWindow;
+  let selected = typeof options.limit === "number" ? inWindow.slice(0, options.limit) : inWindow;
   const documentDir = options.documentOutputDir || getJurisdictionDocumentsDir("lompoc");
+  const errors: string[] = [];
   if (options.downloadDocuments !== false) {
+    const readMeetings: typeof selected = [];
     for (const meeting of selected) {
       if (options.shouldStop?.()) break;
-      for (const document of meeting.documents) {
-        const documentId = document.url.match(/showpublisheddocument\/(\d+)/i)?.[1] || "unknown";
-        const target = path.join(documentDir, `${meeting.externalId}-${document.type.toLowerCase()}-${documentId}.pdf`);
-        await fetchLompocSource("pdf", document.url, target);
-        document.localPath = target;
+      try {
+        for (const document of meeting.documents) {
+          const documentId = document.url.match(/showpublisheddocument\/(\d+)/i)?.[1] || "unknown";
+          const target = path.join(documentDir, `${meeting.externalId}-${document.type.toLowerCase()}-${documentId}.pdf`);
+          await fetchLompocSource("pdf", document.url, target);
+          document.localPath = target;
+        }
+        readMeetings.push(meeting);
+      } catch (error) {
+        // One failed document must not discard every other meeting. The meeting
+        // is left out (and so left unchanged in storage); the wording matches
+        // the results-coverage gate so a gated run still fails.
+        const reason = error instanceof Error ? error.message : String(error);
+        const message = `Agenda ingestion incomplete for ${meeting.title} (${meeting.dateText}): a Lompoc document could not be read and the meeting was left unchanged: ${reason}`;
+        errors.push(message);
+        options.log?.(message);
       }
     }
+    if (!readMeetings.length && errors.length) {
+      throw new Error(`Lompoc could not read any meeting documents in the window. ${errors.join(" ")}`);
+    }
+    selected = readMeetings;
   }
   const upcoming = selected.filter((meeting) => meeting.status === "Upcoming").length;
   options.log?.(`Lompoc official calendar yielded ${selected.length} meeting(s) and ${selected.flatMap((meeting) => meeting.documents).length} linked document(s).`);
@@ -169,6 +186,7 @@ export async function scrapeLompocMeetings(options: ScrapePortalOptions & { juri
     totalMeetingCount: selected.length,
     currentAndUpcomingCount: upcoming,
     archivedCount: selected.length - upcoming,
-    meetings: selected
+    meetings: selected,
+    ...(errors.length ? { errors } : {})
   };
 }

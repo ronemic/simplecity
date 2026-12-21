@@ -11,7 +11,7 @@ import { areLikelySameAgendaItem } from "@/lib/utils/agendaItemIdentity";
 import { resolveCardSourceItemId } from "@/lib/utils/cardSourceIdentity";
 import { uniqueSourceItemIds } from "@/lib/utils/sourceItemIdentity";
 import { extractMeetingWideParticipationContext } from "@/lib/scraper/agendaItemContext";
-import { parseMeetingDate } from "@/lib/utils/date";
+import { civicCalendarDay, parseMeetingDate } from "@/lib/utils/date";
 import {
   ACTED_ON_CARD_STATUSES,
   officialItemStatusSignal,
@@ -715,9 +715,11 @@ function derivedParticipationDateEvidence(
     )
   ) return "";
 
-  const meetingIso = parseMeetingDate(meetingDateText);
-  if (!meetingIso) return "";
-  const priorDate = new Date(meetingIso);
+  // Use the meeting's Pacific calendar day: an evening meeting is already the
+  // next day in UTC, so subtracting from the UTC instant lands on the meeting day.
+  const meetingDay = civicCalendarDay(meetingDateText, parseMeetingDate(meetingDateText));
+  if (!meetingDay) return "";
+  const priorDate = new Date(`${meetingDay}T12:00:00Z`);
   priorDate.setUTCDate(priorDate.getUTCDate() - 1);
   return [
     new Intl.DateTimeFormat("en-US", {
@@ -1081,6 +1083,24 @@ export function validateSimpleCitySummary(
       }
 
       if (
+        status === "Passed" &&
+        (officialSignal === "continued" ||
+          officialSignal === "failed" ||
+          officialSignal === "no_action")
+      ) {
+        options.onIssue?.({
+          agendaItem: card.agendaItem,
+          reason:
+            `The official record shows this item was ${officialSignal === "continued" ? "continued" : officialSignal === "failed" ? "not approved" : "not acted on"}, ` +
+            `so status "Passed" is wrong. Use the status matching what the body actually did.`,
+          cardIndex: index,
+          repairable: true,
+          outcome: "reject"
+        });
+        return null;
+      }
+
+      if (
         officialSignal &&
         officialSignal !== "withdrawn" &&
         options.meetingStatus === "Past" &&
@@ -1212,8 +1232,15 @@ export function validateSimpleCitySummary(
     .filter((card): card is NonNullable<typeof card> => Boolean(card));
   const seenCards: SimpleCitySummary["cards"] = [];
   const dedupedCards = cards.filter((card) => {
+    // Two cards that name different source items are distinct, however alike
+    // their titles ("Conference with Legal Counsel – Existing Litigation").
     const duplicate = seenCards.some(
       (seen) =>
+        !(
+          seen.sourceItemId &&
+          card.card.sourceItemId &&
+          seen.sourceItemId !== card.card.sourceItemId
+        ) &&
         normalizeUrl(seen.source) === normalizeUrl(card.card.source) &&
         areLikelySameAgendaItem(seen.agendaItem, card.card.agendaItem)
     );
