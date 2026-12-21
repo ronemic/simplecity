@@ -15,6 +15,8 @@ export type SendEmailInput = {
   replyTo?: string | string[] | null;
   headers?: Record<string, string>;
   tags?: EmailTag[];
+  /** Resend drops a repeat request with the same key for 24 hours. */
+  idempotencyKey?: string;
 };
 
 export type SendEmailResult = {
@@ -95,7 +97,8 @@ export async function sendEmail(
     method: "POST",
     headers: {
       Authorization: `Bearer ${emailConfig.apiKey}`,
-      "Content-Type": "application/json"
+      "Content-Type": "application/json",
+      ...(input.idempotencyKey ? { "Idempotency-Key": input.idempotencyKey } : {})
     },
     body: JSON.stringify(payload)
   });
