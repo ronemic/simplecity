@@ -107,6 +107,7 @@ async function loadAllByJurisdiction<T>(
       .from(table)
       .select(select)
       .eq("jurisdiction_slug", jurisdictionSlug)
+      .order("id", { ascending: true })
       .range(from, from + PAGE_SIZE - 1);
     if (error) throw new Error(`Failed to load ${table}: ${error.message}`);
     rows.push(...((data || []) as T[]));

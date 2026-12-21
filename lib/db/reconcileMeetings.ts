@@ -1,6 +1,44 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { JurisdictionConfig } from "@/lib/config/jurisdictions";
 import { civicDayBounds } from "@/lib/utils/meetingStatus";
+import { readAllPages } from "@/lib/db/readAllPages";
+
+const DEPENDENCY_ID_CHUNK_SIZE = 100;
+
+/**
+ * Every dependent row for these meetings. A single unpaginated read stops at
+ * PostgREST's 1000-row cap, and a meeting whose rows were cut off would look
+ * empty and be deleted with its content.
+ */
+async function readRowsForMeetings<T>(
+  supabase: SupabaseClient,
+  table: string,
+  columns: string,
+  meetingIds: string[]
+): Promise<{ data: T[]; error: { message: string } | null }> {
+  const rows: T[] = [];
+  try {
+    for (let index = 0; index < meetingIds.length; index += DEPENDENCY_ID_CHUNK_SIZE) {
+      const chunk = meetingIds.slice(index, index + DEPENDENCY_ID_CHUNK_SIZE);
+      rows.push(
+        ...(await readAllPages<T>((from, to) =>
+          supabase
+            .from(table)
+            .select(columns)
+            .in("meeting_id", chunk)
+            .order("id", { ascending: true })
+            .range(from, to) as unknown as PromiseLike<{
+              data: T[] | null;
+              error: { message: string } | null;
+            }>
+        ))
+      );
+    }
+  } catch (error) {
+    return { data: rows, error: { message: error instanceof Error ? error.message : String(error) } };
+  }
+  return { data: rows, error: null };
+}
 
 type ReconciliationMeeting = {
   id: string;
@@ -100,15 +138,14 @@ async function loadProtectedMeetingIds(
   if (meetingIds.length === 0) return protectedIds;
 
   const [documents, cards, translations] = await Promise.all([
-    supabase.from("documents").select("meeting_id").in("meeting_id", meetingIds),
-    supabase.from("summary_cards").select("meeting_id").in("meeting_id", meetingIds),
-    supabase
-      .from("meeting_translations")
-      .select("meeting_id,locale")
-      .in(
-        "meeting_id",
-        [...new Set(duplicatePairs.flatMap((pair) => [pair.duplicateId, pair.canonicalId]))]
-      )
+    readRowsForMeetings(supabase, "documents", "meeting_id", meetingIds),
+    readRowsForMeetings(supabase, "summary_cards", "meeting_id", meetingIds),
+    readRowsForMeetings(
+      supabase,
+      "meeting_translations",
+      "meeting_id,locale",
+      [...new Set(duplicatePairs.flatMap((pair) => [pair.duplicateId, pair.canonicalId]))]
+    )
   ]);
 
   for (const result of [documents, cards]) {

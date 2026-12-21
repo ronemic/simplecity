@@ -20,7 +20,7 @@ const limitArg = Number.parseInt(
   args.find((arg) => arg.startsWith("--limit="))?.split("=")[1] || "500",
   10
 );
-const limit = Number.isFinite(limitArg) ? Math.max(1, Math.min(limitArg, 5000)) : 500;
+const limit = Number.isFinite(limitArg) ? Math.max(1, Math.min(limitArg, 1000)) : 500;
 const apiKey = process.env.MAPTILER_GEOCODING_API_KEY;
 
 // A recheck never geocodes, so it runs without a geocoding key.

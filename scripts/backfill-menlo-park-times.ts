@@ -6,6 +6,7 @@ import {
 } from "@/lib/sources/menlo-park";
 import type { LlmReadyMeeting } from "@/lib/types";
 import { parseMeetingDate } from "@/lib/utils/date";
+import { readAllPages } from "@/lib/db/readAllPages";
 
 type BackfillMeeting = {
   id: string;
@@ -120,23 +121,33 @@ async function main() {
   const dryRun = process.argv.includes("--dry-run");
   const supabase = getServiceSupabaseClientForJurisdiction("menlo-park");
 
-  const [{ data: meetings, error: meetingsError }, { data: documents, error: documentsError }] =
-    await Promise.all([
+  // PostgREST stops a select at 1000 rows; page both reads with a stable order.
+  type Page<T> = PromiseLike<{ data: T[] | null; error: { message: string } | null }>;
+  const [meetings, documents] = await Promise.all([
+    readAllPages<BackfillMeeting>((from, to) =>
       supabase
         .from("meetings")
         .select(
           "id,title,date_text,time_text,meeting_datetime,raw,source_hash,summarized_source_hash,cards_generated_at"
         )
         .eq("jurisdiction_slug", "menlo-park")
-        .order("meeting_datetime", { ascending: false, nullsFirst: false }),
+        .order("meeting_datetime", { ascending: false, nullsFirst: false })
+        .order("id", { ascending: true })
+        .range(from, to) as unknown as Page<BackfillMeeting>
+    ).catch((error: Error) => {
+      throw new Error(`Failed to load Menlo Park meetings: ${error.message}`);
+    }),
+    readAllPages<BackfillDocument>((from, to) =>
       supabase
         .from("documents")
         .select("meeting_id,type,label,source_url,extracted_text")
         .eq("jurisdiction_slug", "menlo-park")
-    ]);
-
-  if (meetingsError) throw new Error(`Failed to load Menlo Park meetings: ${meetingsError.message}`);
-  if (documentsError) throw new Error(`Failed to load Menlo Park documents: ${documentsError.message}`);
+        .order("id", { ascending: true })
+        .range(from, to) as unknown as Page<BackfillDocument>
+    ).catch((error: Error) => {
+      throw new Error(`Failed to load Menlo Park documents: ${error.message}`);
+    })
+  ]);
 
   const documentsByMeeting = groupDocumentsByMeeting((documents || []) as BackfillDocument[]);
   const examples: Array<{ title: string; timeText: string; meetingDatetime: string }> = [];
