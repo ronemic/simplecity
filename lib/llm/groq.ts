@@ -19,6 +19,7 @@ import {
   type LlmProvider
 } from "./provider";
 import { buildSimpleCityUserPrompt, SIMPLECITY_SYSTEM_PROMPT } from "./prompts";
+import { stripPageFurniture } from "./pageFurniture";
 import { applyMeetingTopicPolicy } from "./topicPolicy";
 import { applyClosedSessionStatusPolicy } from "./closedSessionPolicy";
 import {
@@ -66,6 +67,13 @@ class SummaryProviderRequestError extends Error {
     this.retryable = status === 429 || status >= 500 || text.toLowerCase().includes("rate-limited");
     this.retryAfterMs = retryAfterMs;
   }
+}
+
+// The request leaves out repeated page footers. Stored input and every source
+// hash still use the full text, so this does not mark existing cards changed.
+function withoutPageFurniture(meeting: LlmReadyMeeting): LlmReadyMeeting {
+  const llmInputText = stripPageFurniture(meeting.llmInputText);
+  return llmInputText === meeting.llmInputText ? meeting : { ...meeting, llmInputText };
 }
 
 const MAX_TOPIC_VALIDATION_PROMPT_CHARS = 60_000;
@@ -519,7 +527,7 @@ async function requestSummary(
         },
         {
           role: "user",
-          content: buildSimpleCityUserPrompt(meeting)
+          content: buildSimpleCityUserPrompt(withoutPageFurniture(meeting))
         },
         ...(regenerationGuidance
           ? [
@@ -796,7 +804,7 @@ async function requestSummaryWithFallback(
 ) {
   const providers = getRotatedSummaryProviders([
     SIMPLECITY_SYSTEM_PROMPT,
-    buildSimpleCityUserPrompt(meeting),
+    buildSimpleCityUserPrompt(withoutPageFurniture(meeting)),
     regenerationGuidance || ""
   ].join("\n"), GROQ_SUMMARY_MAX_COMPLETION_TOKENS);
   let lastError: unknown;
