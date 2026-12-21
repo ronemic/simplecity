@@ -198,11 +198,10 @@ export function officialSourceFallbackSummary(
     },
     cards,
     translations: {
+      // No meeting translation: storing the English title as a "machine"
+      // Spanish translation would mark it translated and the backfill would
+      // never replace it.
       es: {
-        meeting: {
-          title: meeting.title,
-          meetingType: meeting.meetingType
-        },
         cards: cards.map((card, index) => fallbackTranslation(card, reasons[index]))
       }
     }
