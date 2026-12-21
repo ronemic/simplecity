@@ -1,3 +1,5 @@
+import { THEME_INIT_SCRIPT } from "@/lib/config/theme";
+
 /**
  * Mail security scanners (Safe Links, Mimecast and others) fetch every link in a
  * received email. An emailed link that changes state on GET would let them
@@ -28,6 +30,21 @@ const COPY = {
   }
 } as const;
 
+// Follows the reader's light or dark choice on the site: the theme script sets
+// data-theme on <html>; without script the system setting decides.
+const DARK_COLORS =
+  "color-scheme:dark;--bg:#0e1218;--text:#edf1f5;--muted:#b4bcc8;--button-bg:#e7ecf2;--button-text:#0e1218";
+const PAGE_CSS = [
+  ":root{color-scheme:light;--bg:#fff;--text:#1f2937;--muted:#4b5563;--button-bg:#1f2937;--button-text:#fff}",
+  `:root[data-theme="dark"]{${DARK_COLORS}}`,
+  `@media (prefers-color-scheme:dark){:root:not([data-theme]){${DARK_COLORS}}}`,
+  "html{background:var(--bg)}",
+  "body{font-family:system-ui,-apple-system,sans-serif;max-width:32rem;margin:4rem auto;padding:0 1.25rem;color:var(--text);line-height:1.5}",
+  "h1{font-size:1.375rem;margin:0 0 .25rem}",
+  "p{margin:0 0 1.5rem;color:var(--muted)}",
+  "button{font:inherit;font-weight:600;padding:.75rem 1.25rem;border-radius:.5rem;border:0;background:var(--button-bg);color:var(--button-text);cursor:pointer}"
+].join("\n");
+
 export function linkConfirmationPage(kind: keyof typeof COPY, actionPath: string, token: string) {
   const copy = COPY[kind];
   const html = `<!DOCTYPE html>
@@ -37,12 +54,8 @@ export function linkConfirmationPage(kind: keyof typeof COPY, actionPath: string
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>${escapeHtml(copy.title)}</title>
-<style>
-body{font-family:system-ui,-apple-system,sans-serif;max-width:32rem;margin:4rem auto;padding:0 1.25rem;color:#1f2937;line-height:1.5}
-h1{font-size:1.375rem;margin:0 0 .25rem}
-p{margin:0 0 1.5rem;color:#4b5563}
-button{font:inherit;font-weight:600;padding:.75rem 1.25rem;border-radius:.5rem;border:0;background:#1f2937;color:#fff;cursor:pointer}
-</style>
+<script>${THEME_INIT_SCRIPT}</script>
+<style>${PAGE_CSS}</style>
 </head>
 <body>
 <h1>${escapeHtml(copy.heading)}</h1>
