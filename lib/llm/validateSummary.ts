@@ -200,6 +200,12 @@ const SummarySchema = z.object({
     .optional()
 });
 
+/**
+ * Change this when the checker starts accepting cards it used to reject. Items
+ * that ran out of attempts under an older version then get one more.
+ */
+export const SUMMARY_VALIDATOR_VERSION = "2026-12-23";
+
 export type SummaryValidationIssue = {
   sourceItemId?: string;
   agendaItem?: string;

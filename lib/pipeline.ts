@@ -1,5 +1,7 @@
 import {
   MAX_FALLBACK_SUMMARY_ATTEMPTS,
+  MAX_VALIDATOR_CHANGE_RETRIES_PER_RUN,
+  nextFallbackAttempts,
   selectAgendaItemsForGeneration
 } from "@/lib/llm/agendaItemReuse";
 import type { LlmReadyMeeting, PrimeGovMeeting, SimpleCitySummary } from "@/lib/types";
@@ -1132,6 +1134,7 @@ async function runSimpleCityPipelineInternal(
             }));
         const summaryTargets =
           orderSummaryTargets<(typeof scrapedSummaryTargets)[number]>(scrapedSummaryTargets);
+        const validatorChangeRetries = { remaining: MAX_VALIDATOR_CHANGE_RETRIES_PER_RUN };
         let consecutiveRateLimitFailures = 0;
         const maxConsecutiveRateLimitFailures = getMaxConsecutiveRateLimitFailures();
         // One worker per OpenRouter slot. A meeting's batches run one after
@@ -1185,7 +1188,8 @@ async function runSimpleCityPipelineInternal(
               ? selectAgendaItemsForGeneration(
                   item.meeting,
                   existingItemInputs,
-                  "previousSummarizedMeeting" in item ? item.previousSummarizedMeeting : null
+                  "previousSummarizedMeeting" in item ? item.previousSummarizedMeeting : null,
+                  validatorChangeRetries
                 )
               : null;
             const generationMeeting = itemSelection?.meeting || item.meeting;
@@ -1410,7 +1414,11 @@ async function runSimpleCityPipelineInternal(
             const itemFallbackAttempts = new Map(
               coverage.fallbackItemIds.map((itemId) => [
                 itemId,
-                (itemSelection?.fallbackAttempts.get(itemId) ?? 0) + (summaryRunWasStarved ? 0 : 1)
+                nextFallbackAttempts(itemSelection?.fallbackAttempts.get(itemId) ?? 0, {
+                  starved: summaryRunWasStarved,
+                  rejection: coverage.fallbackRejections.get(itemId),
+                  previousRejection: itemSelection?.fallbackRejections.get(itemId)
+                })
               ])
             );
             if (persistSummaries && supabase && item.id) {
@@ -1428,6 +1436,7 @@ async function runSimpleCityPipelineInternal(
                       preserveMeetingTranslation: Boolean(itemSelection?.retainedItemIds.length),
                       itemInputHashes: itemSelection?.inputHashes,
                       itemFallbackAttempts,
+                      itemFallbackRejections: coverage.fallbackRejections,
                       keepDetailedCardsOverFallback: summaryRunWasStarved,
                       summarySourceHash: item.summarySourceHash
                     }
@@ -1445,6 +1454,7 @@ async function runSimpleCityPipelineInternal(
                       jurisdiction,
                       itemInputHashes: itemSelection?.inputHashes,
                       itemFallbackAttempts,
+                      itemFallbackRejections: coverage.fallbackRejections,
                       summarySourceHash: item.summarySourceHash
                     }
                   );

@@ -26,6 +26,8 @@ import {
   SFGOV_USER_AGENT,
   type SfgovEvent
 } from "@/lib/sources/sfgov";
+import { agendaItemInputHash, selectAgendaItemsForGeneration, withAgendaItemInputHash } from "@/lib/llm/agendaItemReuse";
+import { formatAgendaItemContexts } from "@/lib/scraper/agendaItemContext";
 import type { LlmReadyMeeting, PrimeGovMeeting, ScrapePortalResult } from "@/lib/types";
 import { resultsComeOnlyFromOwnItem } from "@/lib/utils/sourceItemIdentity";
 
@@ -423,15 +425,42 @@ test("when Legistar recovers, the saved sf.gov meeting and cards take its ids", 
   const recovered = legistarMeeting("legistar:77", "Board of Supervisors", "12/15/2026", "2:00 PM");
 
   // Legistar can list the meeting before its items.
-  assert.deepEqual(await adoptLegistarIdentities(supabase, jurisdiction, [recovered]), { meetings: 1, cards: 0 });
+  assert.deepEqual(await adoptLegistarIdentities(supabase, jurisdiction, [recovered as LlmReadyMeeting]), { meetings: 1, cards: 0 });
   recovered.items = parseSanFranciscoAgendaItems(AGENDA_TEXT, "u", "5").items
     .slice(0, 1).map((item) => ({ ...item, externalId: "legistar-item-1" }));
-  assert.deepEqual(await adoptLegistarIdentities(supabase, jurisdiction, [recovered]), { meetings: 0, cards: 1 });
+  assert.deepEqual(await adoptLegistarIdentities(supabase, jurisdiction, [recovered as LlmReadyMeeting]), { meetings: 0, cards: 1 });
 
   assert.deepEqual(tables.meetings.map((row) => row.external_id), ["legistar:77", "san-francisco:sfgov-meeting:6"]);
   assert.deepEqual(tables.summary_cards.map((row) => row.source_item_id), [
     "legistar-item-1", "sfgov-item-5-261002", "sfgov-item-6-261001"
   ]);
+});
+
+test("a card handed over to Legistar is not summarized again for the same item", async () => {
+  const sfgov = { ...enrichedMeeting(), extractionNotes: [], llmInputText: AGENDA_TEXT } as unknown as LlmReadyMeeting;
+  const [item, other] = parseSanFranciscoAgendaItems(AGENDA_TEXT, "u", "5").items;
+  const storedCard = (id: string, source: typeof item, title = source.title) => ({
+    id, meeting_id: "m1", jurisdiction_slug: "san-francisco", source_item_id: source.externalId,
+    why_it_matters: "Residents are affected.",
+    model_input_text: formatAgendaItemContexts([{ ...source, title }]),
+    raw_llm_json: withAgendaItemInputHash(null, agendaItemInputHash(sfgov, source)) as unknown
+  });
+  const tables = {
+    documents: [],
+    meetings: [{ id: "m1", jurisdiction_slug: "san-francisco", external_id: "legistar:77", meeting_type: "Board of Supervisors", date_text: "12/15/2026", time_text: "2:00 PM" }],
+    summary_cards: [storedCard("c1", item), storedCard("c2", other, "A different title for this file")]
+  };
+  const recovered = {
+    ...sfgov,
+    ...legistarMeeting("legistar:77", "Board of Supervisors", "12/15/2026", "2:00 PM"),
+    items: [item, other].map((entry, index) => ({ ...entry, externalId: `legistar-item-${index + 1}` }))
+  } as LlmReadyMeeting;
+
+  await adoptLegistarIdentities(fakeSupabase(tables), jurisdiction, [recovered]);
+  const selection = selectAgendaItemsForGeneration(recovered, tables.summary_cards);
+  assert.deepEqual(selection.retainedItemIds, ["legistar-item-1"]);
+  // Legistar describes this file differently, so its card is written again.
+  assert.deepEqual(selection.meeting.items!.map((entry) => entry.externalId), ["legistar-item-2"]);
 });
 
 const MINUTES_OVERVIEW = `${AGENDA_OVERVIEW}

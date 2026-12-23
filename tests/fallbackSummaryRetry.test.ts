@@ -2,8 +2,10 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   agendaItemInputHash,
+  agendaItemWithoutPostedResult,
   fallbackSummaryAttempts,
   MAX_FALLBACK_SUMMARY_ATTEMPTS,
+  nextFallbackAttempts,
   selectAgendaItemsForGeneration,
   withAgendaItemInputHash,
   withFallbackSummaryAttempts
@@ -128,4 +130,141 @@ test("only budget, rate-limit and deadline failures count as a starved run", () 
   assert.equal(isStarvedSummaryError(new Error("Pipeline deadline reached before this LLM request started.")), true);
   assert.equal(isStarvedSummaryError(new Error("Model returned invalid JSON")), false);
   assert.equal(isStarvedSummaryError(null), false);
+});
+
+/** A card written for `item` as it read before the meeting. */
+function savedCard(meeting: LlmReadyMeeting, item: AgendaItem) {
+  return {
+    source_item_id: item.externalId,
+    model_input_text: formatAgendaItemContexts([item]),
+    why_it_matters: "The contract pays for new playground equipment.",
+    raw_llm_json: withAgendaItemInputHash(null, agendaItemInputHash(meeting, item))
+  };
+}
+
+test("a card is not written again when only the result was posted", () => {
+  const title = "Resolution approving a lease at 100 Main Street";
+  const cases: Array<{ source: string; before: Partial<AgendaItem>; after: Partial<AgendaItem> }> = [
+    {
+      source: "San Francisco web page",
+      before: { action: null, result: "Action details", rowText: `260123 1 5. Resolution ${title} Action details Not available` },
+      after: { action: "ADOPTED", result: "Pass", rowText: `260123 1 5. Resolution ${title} ADOPTED Pass Action details Video` }
+    },
+    {
+      source: "San Mateo County web page",
+      before: { action: null, result: "Action details", rowText: `26-123 1 5. Resolution ${title} Action details Not applicable` },
+      after: { action: "adopted", result: "Pass", rowText: `26-123 1 5. Resolution ${title} adopted Pass Action details Video` }
+    },
+    {
+      source: "an action without a vote",
+      before: { action: null, result: "Action details", rowText: `260123 1 5. Resolution ${title} Action details Not available` },
+      after: { action: "REFERRED", result: "Action details", rowText: `260123 1 5. Resolution ${title} REFERRED Action details Not available` }
+    },
+    {
+      source: "only the video link appeared",
+      before: { action: "ADOPTED", result: "Pass", rowText: `260123 1 5. Resolution ${title} ADOPTED Pass Action details Not available` },
+      after: { action: "ADOPTED", result: "Pass", rowText: `260123 1 5. Resolution ${title} ADOPTED Pass Action details Video` }
+    },
+    {
+      source: "Santa Barbara County API",
+      before: { action: null, result: null, rowText: `5 | 26-00123 | ${title}` },
+      after: {
+        action: "Approve", result: "Pass",
+        rowText: `5 | 26-00123 | ${title} | Approve | A motion was made by Supervisor Hartmann. The motion carried. | Pass`
+      }
+    },
+    {
+      source: "Santa Barbara County marked agenda",
+      before: { action: null, result: null, rowText: title },
+      after: { action: "Approved the lease 5-0.", result: "Approved the lease 5-0.", rowText: `${title} Official marked-agenda result: Approved the lease 5-0.` }
+    }
+  ];
+  for (const { source, before, after } of cases) {
+    const earlier = fixture();
+    Object.assign(earlier.items![0], { title }, before);
+    const later = structuredClone(earlier);
+    Object.assign(later.items![0], after);
+    later.status = "Past";
+    later.items = [later.items![0]];
+    const cards = [savedCard(earlier, earlier.items![0])];
+    assert.deepEqual(selectAgendaItemsForGeneration(later, cards).retainedItemIds, ["1"], source);
+
+    // A real edit to the agenda still counts, with or without a result.
+    later.items[0].title += " and a parking agreement";
+    assert.equal(selectAgendaItemsForGeneration(later, cards).meeting.items!.length, 1, source);
+  }
+});
+
+test("a recommendation is not mistaken for a posted result", () => {
+  const [item] = fixture().items!;
+  // Agenda text has a recommended action and no result.
+  assert.equal(agendaItemWithoutPostedResult({ ...item, action: "Approve the contract." }), null);
+  const before = fixture();
+  const after = structuredClone(before);
+  after.items![0].action = "Approve the contract.";
+  const cards = before.items!.map((entry) => savedCard(before, entry));
+  assert.deepEqual(selectAgendaItemsForGeneration(after, cards).retainedItemIds, ["2"]);
+});
+
+test("a card rejected twice for the same reason is not tried a third time", () => {
+  const reason = "Card contained values not visible in the matched agenda item source text.";
+  assert.equal(nextFallbackAttempts(0, { starved: false, rejection: reason }), 1);
+  assert.equal(
+    nextFallbackAttempts(1, { starved: false, rejection: reason, previousRejection: reason }),
+    MAX_FALLBACK_SUMMARY_ATTEMPTS
+  );
+  assert.equal(nextFallbackAttempts(1, { starved: false, rejection: reason, previousRejection: "Another" }), 2);
+  assert.equal(nextFallbackAttempts(1, { starved: false }), 2);
+  assert.equal(nextFallbackAttempts(1, { starved: true, rejection: reason, previousRejection: reason }), 1);
+
+  const meeting = fixture();
+  const cards = savedWithFallback(meeting, 1);
+  cards[1].raw_llm_json = withFallbackSummaryAttempts(cards[1].raw_llm_json, 1, reason);
+  assert.deepEqual([...selectAgendaItemsForGeneration(meeting, cards).fallbackRejections], [["2", reason]]);
+});
+
+test("a used-up item gets one more try when the checker changes, within the run's limit", () => {
+  const meeting = fixture();
+  const usedUp = (reason: "validation_failed" | "generation_failed") => {
+    const cards = savedWithFallback(meeting, MAX_FALLBACK_SUMMARY_ATTEMPTS, reason);
+    cards[1].raw_llm_json = { ...(cards[1].raw_llm_json as object), _simplecityFallbackValidatorVersion: "older" };
+    return cards;
+  };
+  const retries = { remaining: 1 };
+  const select = (cards: ReturnType<typeof usedUp>) =>
+    [...selectAgendaItemsForGeneration(meeting, cards, null, retries).fallbackAttempts];
+  // Only a rejected card can be helped by a different checker.
+  assert.deepEqual(select(usedUp("generation_failed")), []);
+  assert.deepEqual(select(usedUp("validation_failed")), [["2", MAX_FALLBACK_SUMMARY_ATTEMPTS - 1]]);
+  assert.equal(retries.remaining, 0);
+  assert.deepEqual(select(usedUp("validation_failed")), []);
+});
+
+test("an item is summarized once its official titles stop conflicting", () => {
+  const meeting = fixture();
+  const cards = savedWithFallback(meeting, MAX_FALLBACK_SUMMARY_ATTEMPTS);
+  cards[1].why_it_matters = officialSourceFallbackExplanation("source_conflict", "en");
+  assert.deepEqual([...selectAgendaItemsForGeneration(meeting, cards).fallbackAttempts], [["2", 0]]);
+
+  // While they still conflict the placeholder stays as it is.
+  meeting.items![1].extractionError = "Conflicting agenda titles for 2";
+  assert.deepEqual(selectAgendaItemsForGeneration(meeting, cards).retainedItemIds, ["1", "2"]);
+});
+
+test("recovery stops for an item rejected again for the same reason", async () => {
+  const meeting = fixture();
+  const summary = { meetingSummary: { title: "City Council", date: "September 7, 2026", status: "Upcoming", oneSentenceSummary: "" }, cards: [] };
+  const rejected = (reason: string) => ({
+    simplecityValidation: { issues: [{ outcome: "reject", sourceItemId: "1", reason }] }
+  });
+  const requested: string[][] = [];
+  const coverage = await completeAgendaItemCoverage(meeting, { summary, raw: rejected("Unsupported value") } as never, {
+    generate: async (retry) => {
+      requested.push(retry.items!.map((item) => item.externalId));
+      return { summary, raw: rejected("Unsupported value") } as never;
+    }
+  });
+  assert.deepEqual(requested, [["1", "2"], ["2"]]);
+  assert.deepEqual(coverage.fallbackReasons, { "1": "validation_failed", "2": "summary_omitted" });
+  assert.deepEqual([...coverage.fallbackRejections], [["1", "Unsupported value"]]);
 });

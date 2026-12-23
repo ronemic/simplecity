@@ -12,6 +12,7 @@ import {
   fetchLlmResponse,
   getLlmProvidersForInput,
   hasConfiguredLlmProvider,
+  isLlmProcessBudgetExhausted,
   LlmProcessBudgetExceededError,
   LLM_OPTIONAL_REQUEST_TIMEOUT_MS,
   LLM_REQUEST_TIMEOUT_MS,
@@ -19,7 +20,11 @@ import {
   providerSpecificRequestFields,
   type LlmProvider
 } from "./provider";
-import { buildSimpleCityUserPrompt, SIMPLECITY_SYSTEM_PROMPT } from "./prompts";
+import {
+  buildSimpleCityUserPrompt,
+  SIMPLECITY_REPAIR_SYSTEM_PROMPT,
+  SIMPLECITY_SYSTEM_PROMPT
+} from "./prompts";
 import { stripPageFurniture } from "./pageFurniture";
 import { applyMeetingTopicPolicy } from "./topicPolicy";
 import { applyClosedSessionStatusPolicy } from "./closedSessionPolicy";
@@ -78,7 +83,10 @@ function withoutPageFurniture(meeting: LlmReadyMeeting): LlmReadyMeeting {
   return llmInputText === meeting.llmInputText ? meeting : { ...meeting, llmInputText };
 }
 
-const MAX_TOPIC_VALIDATION_PROMPT_CHARS = 60_000;
+// Ten cards fit the reply limit, and this much text keeps the request short enough
+// for the first-choice provider.
+const MAX_TOPIC_VALIDATION_PROMPT_CHARS = 14_000;
+const MAX_TOPIC_VALIDATION_CARDS = 10;
 export const MAX_AGENDA_ITEM_BATCH_CHARS = 12_000;
 export const MAX_AGENDA_ITEMS_PER_BATCH = 5;
 
@@ -89,7 +97,7 @@ export function buildAgendaItemSummaryBatches(meeting: LlmReadyMeeting): LlmRead
   // them crowd out the actual agenda-item evidence or recreate a large request.
   const meetingWideContext = extractMeetingWideParticipationContext(meeting.llmInputText).slice(0, 3500);
   const batchIntroduction =
-    "Generate cards only for the official items in this batch. Do not create cards for neighboring or omitted items.";
+    "Generate cards only for the official items in this batch. Do not create cards for neighboring or omitted items. Write exactly one card per item block. Do not write grouped or meeting-wide cards.";
   const sharedContextBlock = meetingWideContext
     ? [
         MEETING_WIDE_CONTEXT_HEADING,
@@ -422,7 +430,7 @@ ${sourceContext}`;
       model: provider.model,
       ...providerSpecificRequestFields(provider),
       messages: [
-        { role: "system", content: SIMPLECITY_SYSTEM_PROMPT },
+        { role: "system", content: SIMPLECITY_REPAIR_SYSTEM_PROMPT },
         { role: "user", content: repairPrompt }
       ],
       temperature: 0,
@@ -475,7 +483,7 @@ async function requestTargetedCardRepairsWithFallback(
   options: GenerateSummaryOptions
 ) {
   const providers = getRotatedSummaryProviders([
-    SIMPLECITY_SYSTEM_PROMPT,
+    SIMPLECITY_REPAIR_SYSTEM_PROMPT,
     meeting.llmInputText,
     JSON.stringify(rejectedCards),
     JSON.stringify(issues)
@@ -732,9 +740,10 @@ async function requestTopicValidationWithFallback(
   throw lastError instanceof Error ? lastError : new Error("Unknown topic verification error");
 }
 
+/** Topics are checked once for the whole meeting, not once per summary batch. */
 async function verifySummaryTopics(
   meeting: LlmReadyMeeting,
-  result: SummaryRequestResult,
+  result: { summary: SimpleCitySummary; raw: unknown },
   options: GenerateSummaryOptions
 ) {
   const candidates = topicValidationCandidates(meeting, result.summary);
@@ -751,7 +760,11 @@ async function verifySummaryTopics(
   let currentLength = 0;
   for (const candidate of candidates) {
     const candidateLength = candidate.context.length + 500;
-    if (currentBatch.length > 0 && currentLength + candidateLength > MAX_TOPIC_VALIDATION_PROMPT_CHARS) {
+    if (
+      currentBatch.length > 0 &&
+      (currentLength + candidateLength > MAX_TOPIC_VALIDATION_PROMPT_CHARS ||
+        currentBatch.length >= MAX_TOPIC_VALIDATION_CARDS)
+    ) {
       batches.push(currentBatch);
       currentBatch = [];
       currentLength = 0;
@@ -761,13 +774,27 @@ async function verifySummaryTopics(
   }
   if (currentBatch.length > 0) batches.push(currentBatch);
 
-  const topicResults = [];
-  for (const batch of batches) {
-    if (options.signal?.aborted || options.shouldStop?.()) {
-      throw summaryStopError(options);
+  const topicResults: Array<Awaited<ReturnType<typeof requestTopicValidationWithFallback>>> = [];
+  for (const [index, batch] of batches.entries()) {
+    // The summaries are already done, so stop here rather than take budget from
+    // meetings that have none yet.
+    if (options.signal?.aborted || options.shouldStop?.() || isLlmProcessBudgetExhausted()) {
+      options.log?.(
+        `Stopped topic verification for ${meeting.title} after ${index} of ${batches.length} request(s); the remaining cards keep their generated topics.`
+      );
+      break;
     }
-    topicResults.push(await requestTopicValidationWithFallback(batch, options));
+    try {
+      topicResults.push(await requestTopicValidationWithFallback(batch, options));
+    } catch (error) {
+      options.log?.(
+        `Topic/status verification failed for ${batch.length} card(s) in ${meeting.title}; keeping the validated summary: ${
+          error instanceof Error ? error.message : "Unknown topic verification error"
+        }`
+      );
+    }
   }
+  if (topicResults.length === 0) return { summary: result.summary, raw: result.raw };
   const verified = topicResults.flatMap((topicResult) => topicResult.verified);
   const raw =
     result.raw && typeof result.raw === "object" && !Array.isArray(result.raw)
@@ -781,22 +808,6 @@ async function verifySummaryTopics(
     summary: applyTopicValidation(result.summary, verified),
     raw
   };
-}
-
-async function verifySummaryTopicsSafely(
-  meeting: LlmReadyMeeting,
-  result: SummaryRequestResult,
-  options: GenerateSummaryOptions
-) {
-  try {
-    return await verifySummaryTopics(meeting, result, options);
-  } catch (error) {
-    const message = error instanceof Error ? error.message : "Unknown topic verification error";
-    options.log?.(
-      `Topic/status verification failed for ${meeting.title}; keeping the validated summary: ${message}`
-    );
-    return { summary: result.summary, raw: result.raw };
-  }
 }
 
 async function requestSummaryWithFallback(
@@ -874,7 +885,7 @@ async function generateSummaryForInput(
       options.log?.(
         `Finished LLM summary for ${meeting.title}: ${finalResult.summary.cards.length} cards.`
       );
-      return await verifySummaryTopicsSafely(meeting, finalResult, options);
+      return { summary: finalResult.summary, raw: finalResult.raw };
     } catch (error) {
       lastError = error;
       const message = error instanceof Error ? error.message : "Unknown LLM error";
@@ -907,7 +918,7 @@ async function generateSummaryForInput(
     options.log?.(
       `Using best validated LLM summary for ${meeting.title} after retry errors: ${bestResult.summary.cards.length} cards.`
     );
-    return await verifySummaryTopicsSafely(meeting, bestResult, options);
+    return { summary: bestResult.summary, raw: bestResult.raw };
   }
 
   throw lastError instanceof Error ? lastError : new Error("Unknown LLM error");
@@ -1056,7 +1067,11 @@ export async function generateSummaryForMeeting(
   const batches = buildAgendaItemSummaryBatches(meeting);
 
   if (batches.length === 1 && batches[0] === meeting) {
-    const result = await generateSummaryForInput(meeting, options);
+    const result = await verifySummaryTopics(
+      meeting,
+      await generateSummaryForInput(meeting, options),
+      options
+    );
     return {
       ...result,
       summary: applyStatusPolicies(meeting, applyMeetingTopicPolicy(meeting, result.summary))
@@ -1099,10 +1114,11 @@ export async function generateSummaryForMeeting(
       : new Error(`Pipeline deadline reached before an LLM batch completed for ${meeting.title}.`);
   }
 
-  const combined = combineBatchSummaries(results);
+  const summarized = combineBatchSummaries(results);
   options.log?.(
-    `Finished agenda-item batches for ${meeting.title}: ${results.length}/${batches.length} batches succeeded and produced ${combined.summary.cards.length} cards.`
+    `Finished agenda-item batches for ${meeting.title}: ${results.length}/${batches.length} batches succeeded and produced ${summarized.summary.cards.length} cards.`
   );
+  const combined = await verifySummaryTopics(meeting, summarized, options);
   return {
     ...combined,
     summary: applyStatusPolicies(meeting, applyMeetingTopicPolicy(meeting, combined.summary))

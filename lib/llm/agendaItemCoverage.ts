@@ -200,11 +200,11 @@ export function officialSourceFallbackSummary(
 }
 
 /**
- * Which items had a card rejected. Some rejected cards cannot be tied to an item,
- * so any uncovered item may be the one they were written for.
+ * Which items had a card rejected, and why. Some rejected cards cannot be tied to
+ * an item, so any uncovered item may be the one they were written for.
  */
 function validationRejections(raw: unknown) {
-  const itemIds = new Set<string>();
+  const reasonsByItem = new Map<string, Set<string>>();
   let unattributed = false;
   const seen = new Set<unknown>();
 
@@ -222,15 +222,24 @@ function validationRejections(raw: unknown) {
       const issues = (validation as { issues?: unknown }).issues;
       for (const issue of Array.isArray(issues) ? issues : []) {
         if (!issue || typeof issue !== "object" || issue.outcome === "warning") continue;
-        if (typeof issue.sourceItemId === "string") itemIds.add(issue.sourceItemId);
-        else unattributed = true;
+        if (typeof issue.sourceItemId !== "string") {
+          unattributed = true;
+          continue;
+        }
+        const reasons = reasonsByItem.get(issue.sourceItemId) || new Set<string>();
+        reasons.add(String(issue.reason || ""));
+        reasonsByItem.set(issue.sourceItemId, reasons);
       }
     }
     for (const entry of Object.values(record)) visit(entry, depth + 1);
   }
 
   visit(raw, 0);
-  return { affects: (item: AgendaItem) => unattributed || itemIds.has(item.externalId) };
+  return {
+    affects: (item: AgendaItem) => unattributed || reasonsByItem.has(item.externalId),
+    reason: (item: AgendaItem) =>
+      [...(reasonsByItem.get(item.externalId) || [])].sort().join(" | ")
+  };
 }
 
 function appendSummary(target: SimpleCitySummary, addition: SimpleCitySummary) {
@@ -278,6 +287,20 @@ export async function completeAgendaItemCoverage(
   const retriedItemIds: string[] = [];
   const validationFailedItemIds = new Set<string>();
   const generationFailedItemIds = new Set<string>();
+  const rejectionByItemId = new Map<string, string>();
+  /** Rejected twice in a row for the same reason; another request would only repeat it. */
+  const settledItemIds = new Set<string>();
+
+  const recordRejections = (raw: unknown, items: AgendaItem[]) => {
+    const rejections = validationRejections(raw);
+    for (const item of items) {
+      if (rejections.affects(item)) validationFailedItemIds.add(item.externalId);
+      const reason = rejections.reason(item);
+      if (!reason) continue;
+      if (rejectionByItemId.get(item.externalId) === reason) settledItemIds.add(item.externalId);
+      rejectionByItemId.set(item.externalId, reason);
+    }
+  };
 
   const recordRetry = async (items: AgendaItem[]) => {
     if (!options.generate || items.length === 0) return false;
@@ -287,10 +310,7 @@ export async function completeAgendaItemCoverage(
     try {
       const retry = await options.generate(agendaItemRetryMeeting(meeting, items));
       retryRaw.push(retry.raw);
-      const rejections = validationRejections(retry.raw);
-      for (const item of items) {
-        if (rejections.affects(item)) validationFailedItemIds.add(item.externalId);
-      }
+      recordRejections(retry.raw, items);
       summary = appendSummary(summary, retry.summary);
       return true;
     } catch (error) {
@@ -308,12 +328,7 @@ export async function completeAgendaItemCoverage(
   if (options.initialGenerationFailed) {
     for (const item of uncovered) generationFailedItemIds.add(item.externalId);
   }
-  if (initial) {
-    const rejections = validationRejections(initial.raw);
-    for (const item of uncovered) {
-      if (rejections.affects(item)) validationFailedItemIds.add(item.externalId);
-    }
-  }
+  if (initial) recordRejections(initial.raw, uncovered);
   if (options.generate && uncovered.length > 0) {
     // Recover all missing items as one logical request. generateSummaryForMeeting
     // will split this meeting into bounded source-size batches when necessary. This
@@ -330,7 +345,9 @@ export async function completeAgendaItemCoverage(
     // same generator would fail the same way, so skip them and publish the
     // official-source fallback instead of spending more requests.
     const remaining = recovered
-      ? uncoveredAgendaItems(meeting, summary).filter(canSummarizeAgendaItem)
+      ? uncoveredAgendaItems(meeting, summary).filter(
+          (item) => canSummarizeAgendaItem(item) && !settledItemIds.has(item.externalId)
+        )
       : [];
     const recoveryBatches = Array.from(
       { length: Math.min(4, Math.ceil(remaining.length / 3)) },
@@ -372,6 +389,15 @@ export async function completeAgendaItemCoverage(
     },
     fallbackItemIds: missing.map((item) => item.externalId),
     fallbackReasons,
+    /** Why the card of each item labelled "validation_failed" was rejected. */
+    fallbackRejections: new Map(
+      missing.flatMap((item) => {
+        const rejection = rejectionByItemId.get(item.externalId);
+        return rejection && fallbackReasons[item.externalId] === "validation_failed"
+          ? [[item.externalId, rejection] as const]
+          : [];
+      })
+    ),
     retriedItemIds,
     retryErrors
   };

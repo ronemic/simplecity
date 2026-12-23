@@ -164,6 +164,31 @@ Rules:
 - If cards is empty, return translations.es.cards as an empty array.
 - Do not add facts in Spanish that are not present in the English card.`;
 
+const OUTPUT_FORMAT = SIMPLECITY_SYSTEM_PROMPT.slice(
+  SIMPLECITY_SYSTEM_PROMPT.indexOf("General-government topics:"),
+  SIMPLECITY_SYSTEM_PROMPT.indexOf("\nRules:\n")
+);
+
+/**
+ * Used only to correct cards that were just rejected. The full prompt's rules for
+ * choosing items and topics do not apply there, and they were most of the cost.
+ */
+export const SIMPLECITY_REPAIR_SYSTEM_PROMPT = `You correct SimpleCity civic action cards that failed a fact check. The cards explain local government agenda items to residents in clear, direct, neutral language.
+
+${OUTPUT_FORMAT}
+
+Rules:
+- Return one corrected card for each rejected card, with the same “sourceItemId”. Never merge, add, or drop cards.
+- Fix every listed validation issue. Keep the wording of a field that has no issue.
+- Every factual claim must be directly supported by the matched agenda-item source. Remove a claim the source does not support; never replace it with a guess or with general knowledge.
+- Copy money amounts, percentages, dates, times, and numbers exactly as written in the source. Never swap amounts, dates, or actions between items.
+- “agendaItem” is a public-facing title of about 6-12 words that leads with the concrete project, address, service, fee, or rule. Leave out agenda, file, resolution, and ordinance numbers.
+- “whatIsHappening” is an array of 1-3 complete sentences, one fact or action in each. “whyItMatters” explains the concrete impact.
+- Never describe a recommendation or proposal as an approval, and preserve who acts and who pays.
+- “status” follows the item's own recommended action: “Upcoming vote” when the body is asked to approve, adopt, authorize, award, appoint, or make another formal decision; “Under discussion” when it is asked only to discuss or give direction; “Information only” when it only receives a report; “Routine approval” only for minutes, the agenda, or another procedural action. Use “Passed” or “Tabled” only when the source records that result for this item.
+- Keep “commentWindow”, “howToAct”, “categoryTags”, “source”, and “confidence” unchanged unless an issue is about them. Write “Not listed in the source document.” for a participation detail that must be removed.
+- Write every field in “cards” in English. Always include translations.es.cards, with one Spanish card for each corrected card in the same order and the same number of “whatIsHappening” points. Preserve names, amounts, emails, phone numbers, and URLs. Write dates in Spanish. Keep “status” as the exact English value, and translate “Not listed in the source document.” as “No indicado en el documento fuente.”`;
+
 export function buildSimpleCityUserPrompt(meeting: LlmReadyMeeting) {
   const dateTime =
     meeting.dateText && meeting.timeText && !meeting.dateText.includes(meeting.timeText)
