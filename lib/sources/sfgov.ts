@@ -5,6 +5,7 @@ import {
 import type { JurisdictionConfig } from "@/lib/config/jurisdictions";
 import { classifyAgendaItemAttachment } from "@/lib/scraper/itemAttachments";
 import type { ScrapePortalOptions } from "@/lib/scraper/primegov";
+import { extractPdfTextForMeetings } from "@/lib/scraper/pdfText";
 import { waitForSite } from "@/lib/scraper/siteDelay";
 import { selectLegistarDocumentsForDownload } from "@/lib/sources/legistar";
 import { minutesRecordedDay } from "@/lib/outcomes/minutesRecordedDay";
@@ -292,6 +293,8 @@ export type StoredMeetingSlot = MeetingSlot & {
   externalId?: string | null;
   /** Whether readable minutes are already saved; unset when that was not looked up. */
   hasMinutes?: boolean;
+  /** Labels of saved minutes that a later recessed session of this meeting recorded. */
+  recessedMinutesLabels?: string[];
 };
 
 function slotKey(meeting: MeetingSlot) {
@@ -343,6 +346,94 @@ function hasOwnMinutes(meeting: PrimeGovMeeting) {
   return meeting.documents.some((document) => ["Minutes", "Accessible Minutes"].includes(document.type));
 }
 
+const RECESSED_MINUTES_LABEL = "Minutes of recessed session ";
+
+/**
+ * When the recessed session behind these minutes met; null for a meeting's own
+ * minutes. The label carries it because the label is saved with the document.
+ */
+export function recessedSessionDateText(document: Pick<PrimeGovDocument, "label">) {
+  return document.label.startsWith(RECESSED_MINUTES_LABEL) ? document.label.slice(RECESSED_MINUTES_LABEL.length) : null;
+}
+
+const AGENDA_HEADER_CHARACTERS = 2500;
+
+/**
+ * The civic day of the meeting an agenda resumes, or null for an ordinary one.
+ * A recessed session's agenda is headed "Recessed Meeting" and repeats the
+ * deferred items, each with a history line "12/08/2026; MEETING RECESSED." The
+ * heading is required: that history follows a file to later meetings too.
+ */
+export function recessedMeetingDay(agendaText?: string | null) {
+  const text = agendaText || "";
+  if (!/^\s*Recessed Meeting\s*$/im.test(text.slice(0, AGENDA_HEADER_CHARACTERS))) return null;
+  const days = [...text.matchAll(/\b(\d{1,2}\/\d{1,2}\/\d{4});\s*MEETING RECESSED\b/g)]
+    .flatMap((match) => civicCalendarDay(match[1]) || []);
+  return days.sort().at(-1) || null;
+}
+
+/**
+ * Folds recessed sessions into the meetings they resume. The session acts on
+ * items the first meeting already listed, so it is not a meeting of its own:
+ * that would card every item twice. Its minutes go to the first meeting, under a
+ * label that names the session's day. Returns the meetings that remain missing.
+ */
+export function foldRecessedSessions(
+  missing: PrimeGovMeeting[],
+  legistarMeetings: PrimeGovMeeting[],
+  storedMeetings: StoredMeetingSlot[],
+  savedMeetingMinutes: SavedMeetingMinutes[],
+  log: (message: string) => void = () => undefined
+) {
+  const resumes = new Map<MeetingSlot, PrimeGovMeeting | StoredMeetingSlot>();
+  const meetings = [...missing, ...legistarMeetings];
+  const currentMeetings = new Set<MeetingSlot>(meetings);
+  const remaining: PrimeGovMeeting[] = [];
+
+  // Oldest first, so a session that recessed again leads back to the first meeting.
+  for (const session of [...missing].sort((left, right) =>
+    String(civicCalendarDay(left.dateText)).localeCompare(String(civicCalendarDay(right.dateText)))
+  )) {
+    const agendaText = session.documents.find((document) => document.type === "Agenda")?.extractedText;
+    const day = recessedMeetingDay(agendaText);
+    if (!day) {
+      if (!agendaText && /\(recessed\)/i.test(session.rowText)) {
+        log(`Held back ${session.rowText}: its agenda could not be read to find the meeting it resumes.`);
+      } else {
+        remaining.push(session);
+      }
+      continue;
+    }
+    const key = slotKey({ ...session, dateText: day.replace(/^(\d+)-(\d+)-(\d+)$/, "$2/$3/$1") });
+    const resumed = [...meetings.filter((meeting) => meeting.status !== "Cancelled"), ...storedMeetings]
+      .filter((meeting) => meeting !== session && slotKey(meeting) === key)
+      .sort((left, right) => (slotMinutes(right) ?? -1) - (slotMinutes(left) ?? -1))[0];
+    if (!resumed) {
+      log(`Kept ${session.rowText} as its own meeting: the ${day} meeting it resumes was not found.`);
+      remaining.push(session);
+      continue;
+    }
+    const original = resumes.get(resumed) || resumed;
+    resumes.set(session, original);
+    log(`${session.rowText} resumes the ${original.dateText} meeting; its items are not added again.`);
+
+    const label = `${RECESSED_MINUTES_LABEL}${[session.dateText, session.timeText].filter(Boolean).join(" ")}`;
+    const minutes = session.documents.filter((document) => document.type === "Minutes")
+      .map((document) => ({ ...document, label }));
+    if (minutes.length === 0) continue;
+    if (currentMeetings.has(original)) {
+      (original as PrimeGovMeeting).documents.push(...minutes);
+      continue;
+    }
+    const stored = original as StoredMeetingSlot;
+    if (!stored.id || stored.recessedMinutesLabels?.includes(label)) continue;
+    const found = savedMeetingMinutes.find((entry) => entry.meetingId === stored.id);
+    if (found) found.meeting.documents.push(...minutes);
+    else savedMeetingMinutes.push({ meetingId: stored.id, meeting: { ...session, documents: minutes } });
+  }
+  return remaining;
+}
+
 /**
  * Meetings sf.gov has and Legistar does not. `storedMeetings` are the
  * meetings already saved: one that merely fell off Legistar's calendar page must
@@ -352,6 +443,9 @@ function hasOwnMinutes(meeting: PrimeGovMeeting) {
  * gets sf.gov's documents. One with an agenda but no minutes gets only the
  * minutes. Minutes for a saved meeting that Legistar no longer returns come back
  * separately, tied to its saved id, so its record is never written again.
+ *
+ * Recessed sessions are recognized from their agenda's text, so only when
+ * `downloadDocuments` is set.
  */
 export async function scrapeMissingSfgovMeetings(
   options: SfgovOptions & {
@@ -373,11 +467,12 @@ export async function scrapeMissingSfgovMeetings(
   // Pair against current and saved Legistar meetings together. In two passes, a
   // second session on one day would pair with the first session's saved record.
   const currentIds = new Set(options.legistarMeetings.map((meeting) => meeting.externalId));
+  const savedOnly = options.storedMeetings.filter((meeting) =>
+    !meeting.externalId?.startsWith(SFGOV_MEETING_ID_PREFIX) && !currentIds.has(meeting.externalId)
+  );
   const known = pairSanFranciscoMeetings<PrimeGovMeeting, StoredMeetingSlot>(listed, [
     ...options.legistarMeetings,
-    ...options.storedMeetings.filter((meeting) =>
-      !meeting.externalId?.startsWith(SFGOV_MEETING_ID_PREFIX) && !currentIds.has(meeting.externalId)
-    )
+    ...savedOnly
   ]);
   const missing = listed.filter((meeting) => !known.has(meeting));
   const touched: PrimeGovMeeting[] = [];
@@ -419,8 +514,6 @@ export async function scrapeMissingSfgovMeetings(
   }
 
   log(`sf.gov lists ${listed.length} Board and committee meeting(s) in the window; ${missing.length} missing from Legistar.`);
-  for (const meeting of missing) log(`Added from sf.gov: ${meeting.rowText} (${meeting.meetingDetailsUrl})`);
-
   if (options.downloadDocuments && touched.length > 0) {
     const selected = new Set(
       touched.flatMap((meeting) => selectLegistarDocumentsForDownload(meeting, options.monthsBack))
@@ -434,8 +527,13 @@ export async function scrapeMissingSfgovMeetings(
         selected.has(document) && new URL(document.url).origin === SFGOV_ORIGIN,
       validateFinalUrl: (url) => SFGOV_DOCUMENT_HOSTS.has(new URL(url).hostname)
     });
+    for (const note of await extractPdfTextForMeetings(missing)) log(note);
   }
-  return { missing, savedMeetingMinutes };
+  const added = options.downloadDocuments
+    ? foldRecessedSessions(missing, options.legistarMeetings, savedOnly, savedMeetingMinutes, log)
+    : missing;
+  for (const meeting of added) log(`Added from sf.gov: ${meeting.rowText} (${meeting.meetingDetailsUrl})`);
+  return { missing: added, savedMeetingMinutes };
 }
 
 const PAGE_FURNITURE = [
@@ -568,15 +666,21 @@ function hasRecordedResult(item: AgendaItem) {
   return Boolean(item.result) && !/^not available$/i.test(item.result!);
 }
 
-/** False only when the minutes' own header names another day. */
+/**
+ * False when the minutes' own header names another day. Minutes attached from a
+ * recessed session must name that session's day instead.
+ */
 export function minutesMatchMeetingDay(document: PrimeGovDocument, dateText?: string | null) {
   const recordedDay = minutesRecordedDay(document.extractedText);
+  const sessionDateText = recessedSessionDateText(document);
+  if (sessionDateText) return recordedDay === civicCalendarDay(sessionDateText);
   return !recordedDay || recordedDay === civicCalendarDay(dateText);
 }
 
 /**
  * Copies the actions in a meeting's sf.gov minutes onto its items, by file
- * number. A result the source itself recorded is kept.
+ * number. A result the source itself recorded is kept, except that a recessed
+ * session's action replaces "MEETING RECESSED".
  */
 export function applySfgovMinutesActions(
   meeting: Pick<PrimeGovMeeting, "dateText" | "documents" | "items">,
@@ -590,11 +694,22 @@ export function applySfgovMinutesActions(
       continue;
     }
     const actions = parseSanFranciscoMinutesActions(document.extractedText);
+    const sessionDateText = recessedSessionDateText(document);
     for (const item of meeting.items || []) {
       const action = actions.get(item.fileNumber || "");
-      if (!action || hasRecordedResult(item)) continue;
-      Object.assign(item, action);
+      const waiting = sessionDateText && /^meeting recessed\b/i.test(item.action || "");
+      if (!action || (hasRecordedResult(item) && !waiting)) continue;
+      Object.assign(item, action, sessionDateText
+        ? { recordedIn: { dateText: sessionDateText, sourceUrl: document.url } }
+        : {});
       count += 1;
+    }
+    if (sessionDateText) {
+      const files = new Set(meeting.items?.map((item) => item.fileNumber));
+      const unlisted = [...actions.keys()].filter((fileNumber) => !files.has(fileNumber));
+      if (unlisted.length > 0) {
+        log(`${document.url} records file(s) ${unlisted.join(", ")}, which the ${meeting.dateText} meeting did not list.`);
+      }
     }
   }
   return count;
@@ -629,7 +744,9 @@ export function enrichSfgovAgendaItems(
     }
     meeting.items = items;
     meeting.agendaItemInventoryComplete = true;
-    const minutes = meeting.documents.find((document) => document.type === "Minutes" && document.extractedText);
+    const minutes = meeting.documents.find((document) =>
+      document.type === "Minutes" && document.extractedText && !recessedSessionDateText(document)
+    );
     const actions = parseSanFranciscoMinutesActions(minutes?.extractedText || "");
     for (const item of items) Object.assign(item, actions.get(item.fileNumber || ""));
     for (const document of meeting.documents) {

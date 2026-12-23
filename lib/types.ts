@@ -110,6 +110,8 @@ export type AgendaItem = {
   title: string | null;
   action: string | null;
   result: string | null;
+  /** The later session that recorded `action`, when the meeting recessed before reaching the item. */
+  recordedIn?: { dateText: string; sourceUrl: string } | null;
   sourceUrl: string;
   rowText: string;
   status?: string | null;

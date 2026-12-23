@@ -7,6 +7,7 @@ import {
   applySfgovMinutesActions,
   minutesMatchMeetingDay,
   pairSanFranciscoMeetings,
+  recessedSessionDateText,
   SFGOV_MEETING_ID_PREFIX,
   type StoredMeetingSlot
 } from "@/lib/sources/sfgov";
@@ -38,20 +39,27 @@ export async function loadStoredSanFranciscoMeetings(
       .order("id")
       .range(from, to)
   );
-  const minutes = await readAllPages<{ meeting_id: string }>((from, to) =>
+  const minutes = await readAllPages<{ meeting_id: string; label: string | null }>((from, to) =>
     supabase
       .from("documents")
-      .select("id,meeting_id")
+      .select("id,meeting_id,label")
       .eq("jurisdiction_slug", jurisdiction.slug)
       .in("type", MINUTES_TYPES)
       .gt("extraction_character_count", 0)
       .order("id")
       .range(from, to)
   );
-  const withMinutes = new Set(minutes.map((document) => document.meeting_id));
+  // A recessed session's minutes do not stand in for the meeting's own, or the reverse.
+  const isRecessed = (label: string | null) => Boolean(recessedSessionDateText({ label: label || "" }));
+  const withMinutes = new Set(
+    minutes.filter((document) => !isRecessed(document.label)).map((document) => document.meeting_id)
+  );
   return rows.map((row) => ({
     id: row.id,
     hasMinutes: withMinutes.has(row.id),
+    recessedMinutesLabels: minutes.flatMap((document) =>
+      document.meeting_id === row.id && isRecessed(document.label) ? [document.label!] : []
+    ),
     externalId: row.external_id,
     meetingType: row.meeting_type || "",
     dateText: row.date_text,
