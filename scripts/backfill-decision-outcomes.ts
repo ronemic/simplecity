@@ -11,6 +11,7 @@ import {
   extractDecisionOutcome,
   extractMeetingOutcomeItems
 } from "@/lib/outcomes/extractDecisionOutcome";
+import { applySfgovMinutesActions } from "@/lib/sources/sfgov";
 
 const PAGE_SIZE = 100;
 
@@ -182,6 +183,7 @@ async function backfillJurisdiction(
         jurisdiction
       );
       if (!meeting) continue;
+      if (jurisdiction.slug === "san-francisco") applySfgovMinutesActions(meeting, console.log);
 
       const result = await reconcileDecisionOutcomesForMeeting(
         supabase,

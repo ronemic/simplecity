@@ -27,6 +27,7 @@ import {
   type SfgovEvent
 } from "@/lib/sources/sfgov";
 import type { LlmReadyMeeting, PrimeGovMeeting, ScrapePortalResult } from "@/lib/types";
+import { resultsComeOnlyFromOwnItem } from "@/lib/utils/sourceItemIdentity";
 
 const jurisdiction = getJurisdictionBySlug("san-francisco")!;
 const NOW = new Date("2026-12-22T20:00:00Z");
@@ -513,6 +514,47 @@ test("sf.gov minutes fill Legistar items by file number and keep recorded result
     ["legistar-item-2", "TABLED", "Pass"],
     ["legistar-item-3", null, "Not available"]
   ]);
+});
+
+const LEGISTAR_MINUTES_URL = "https://sfgov.legistar.com/View.ashx?M=M&ID=7";
+
+test("minutes hosted on Legistar fill its unrecorded items by file number only", () => {
+  const meeting = { ...legistarMeetingWithAgenda(), id: "legistar:7" } as LlmReadyMeeting;
+  Object.assign(meeting.items![1], { action: "TABLED", result: "Pass" });
+  meeting.items![2].agendaNumber = "3";
+  meeting.documents.push({
+    ...sfgovMinutes(`${MINUTES_TEXT}\n3. Settlement of Lawsuit\nMotion approved by the following vote:\nAyes: 3 - Chan`),
+    url: LEGISTAR_MINUTES_URL
+  });
+  assert.equal(applySfgovMinutesActions(meeting), 1);
+  assert.deepEqual(meeting.items!.map((item) => [item.action, item.result]), [
+    ["FINALLY PASSED", "Pass"], ["TABLED", "Pass"], [null, "Not available"]
+  ]);
+
+  const outcome = (index: number) => extractDecisionOutcome({
+    id: "card", source_item_id: meeting.items![index].externalId, agenda_item: meeting.items![index].title, source_url: null
+  } as unknown as Parameters<typeof extractDecisionOutcome>[0], meeting);
+  assert.equal(outcome(0)?.sourceUrl, LEGISTAR_MINUTES_URL);
+  assert.equal(outcome(1)?.kind, "continued");
+  assert.equal(outcome(2), null);
+});
+
+test("minutes attached to an item, or from another city, are not the meeting's own", () => {
+  for (const document of [
+    { ...sfgovMinutes(MINUTES_TEXT), url: LEGISTAR_MINUTES_URL, isAgendaItemAttachment: true },
+    { ...sfgovMinutes(MINUTES_TEXT), url: "https://mountainview.legistar.com/View.ashx?M=M&ID=7" }
+  ]) {
+    const meeting = legistarMeetingWithAgenda();
+    meeting.documents.push(document);
+    assert.equal(applySfgovMinutesActions(meeting), 0);
+    assert.equal(resultsComeOnlyFromOwnItem(meeting), false);
+  }
+});
+
+test("an urgency ordinance passed on its only reading has a recorded action", () => {
+  assert.deepEqual([...parseSanFranciscoMinutesActions(
+    "261175\nUrgency Ordinance approving an extension.\nIMMEDIATELY PASSED ON FIRST READING by the following vote:\nAyes: 11 - Chan"
+  )], [["261175", { action: "IMMEDIATELY PASSED ON FIRST READING", result: "Pass" }]]);
 });
 
 test("minutes that record another day are not applied", () => {

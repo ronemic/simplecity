@@ -14,7 +14,7 @@ import { CIVIC_TIME_ZONE, civicCalendarDay } from "@/lib/utils/date";
 import { withEffectiveSourceMeetingStatus } from "@/lib/utils/meetingStatus";
 import { getMeetingWindow } from "@/lib/utils/meetingWindow";
 import { cleanText } from "@/lib/utils/slug";
-import { isSfgovMinutes, SFGOV_ITEM_ID_PREFIX, SFGOV_ORIGIN } from "@/lib/utils/sourceItemIdentity";
+import { isSanFranciscoMinutes, SFGOV_ITEM_ID_PREFIX, SFGOV_ORIGIN } from "@/lib/utils/sourceItemIdentity";
 
 /**
  * San Francisco's own site lists Board of Supervisors meetings that its Legistar
@@ -625,7 +625,7 @@ export function parseSanFranciscoAgendaItems(text: string, sourceUrl: string, me
 }
 
 const RECORDED_ACTION_LINE =
-  /^((?:FINALLY PASSED|PASSED,? ON FIRST READING|ADOPTED|APPROVED|DISAPPROVED|CONTINUED|TABLED|FILED|HEARD AND FILED|RE-REFERRED|REFERRED|FAILED)(?: AS AMENDED)?)(?: by the following vote:?)?$/;
+  /^((?:FINALLY PASSED|(?:IMMEDIATELY )?PASSED,? ON FIRST READING|ADOPTED|APPROVED|DISAPPROVED|CONTINUED|TABLED|FILED|HEARD AND FILED|RE-REFERRED|REFERRED|FAILED)(?: AS AMENDED)?)(?: by the following vote:?)?$/;
 const COMMITTEE_MOTION =
   /\b(?:moved|moved to release\b(?:(?!\bmoved\b)[\s\S]){1,300}?\band) that this [A-Z][A-Za-z ]{2,30} be ([A-Z][A-Z,\- ]*[A-Z])\b(?:(?!\bmoved that\b)[\s\S])*?\bmotion (carried|passed|failed)\b/g;
 
@@ -678,9 +678,9 @@ export function minutesMatchMeetingDay(document: PrimeGovDocument, dateText?: st
 }
 
 /**
- * Copies the actions in a meeting's sf.gov minutes onto its items, by file
- * number. A result the source itself recorded is kept, except that a recessed
- * session's action replaces "MEETING RECESSED".
+ * Copies the actions in a meeting's minutes onto its items, by file number,
+ * whether sf.gov or Legistar hosts them. A result the source itself recorded is
+ * kept, except that a recessed session's action replaces "MEETING RECESSED".
  */
 export function applySfgovMinutesActions(
   meeting: Pick<PrimeGovMeeting, "dateText" | "documents" | "items">,
@@ -688,7 +688,7 @@ export function applySfgovMinutesActions(
 ) {
   let count = 0;
   for (const document of meeting.documents) {
-    if (!isSfgovMinutes(document) || !document.extractedText) continue;
+    if (!isSanFranciscoMinutes(document) || !document.extractedText) continue;
     if (!minutesMatchMeetingDay(document, meeting.dateText)) {
       log(`Ignored ${document.url}: it records another day, not the ${meeting.dateText} meeting.`);
       continue;

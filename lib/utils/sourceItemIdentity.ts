@@ -16,8 +16,14 @@ export function uniqueSourceItemIds(items: AgendaItem[]) {
 export const SFGOV_ITEM_ID_PREFIX = "sfgov-item-";
 export const SFGOV_ORIGIN = "https://www.sf.gov";
 
-export function isSfgovMinutes(document: Pick<PrimeGovDocument, "type" | "url">) {
-  return document.type === "Minutes" && document.url?.startsWith(`${SFGOV_ORIGIN}/`);
+const SAN_FRANCISCO_MINUTES_ORIGINS = [SFGOV_ORIGIN, "https://sfgov.legistar.com"];
+
+/** A San Francisco meeting's own minutes. sf.gov and Legistar host the same PDFs. */
+export function isSanFranciscoMinutes(
+  document: Pick<PrimeGovDocument, "type" | "url" | "isAgendaItemAttachment">
+) {
+  return document.type === "Minutes" && !document.isAgendaItemAttachment &&
+    SAN_FRANCISCO_MINUTES_ORIGINS.some((origin) => document.url?.startsWith(`${origin}/`));
 }
 
 /**
@@ -28,5 +34,5 @@ export function isSfgovMinutes(document: Pick<PrimeGovDocument, "type" | "url">)
  */
 export function resultsComeOnlyFromOwnItem(meeting: Pick<PrimeGovMeeting, "items" | "documents">) {
   return Boolean(meeting.items?.some((item) => item.externalId?.startsWith(SFGOV_ITEM_ID_PREFIX))) ||
-    meeting.documents.some(isSfgovMinutes);
+    meeting.documents.some(isSanFranciscoMinutes);
 }
