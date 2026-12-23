@@ -4,6 +4,7 @@ import type { ScrapePortalOptions } from "@/lib/scraper/primegov";
 import { cleanText } from "@/lib/utils/slug";
 import { filterMeetingsToWindow } from "@/lib/utils/meetingWindow";
 import { retryInitialNavigation } from "@/lib/scraper/navigation";
+import { waitForSite } from "@/lib/scraper/siteDelay";
 
 type OnBaseMeeting = {
   ID: number;
@@ -89,6 +90,7 @@ export async function fetchSantaBarbaraCityText(url: string, options: {
 } = {}) {
   return retryInitialNavigation(async () => {
     try {
+      await waitForSite(url);
       const response = await (options.fetchImpl || fetch)(url, { signal: AbortSignal.timeout(60_000) });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       return await response.text();

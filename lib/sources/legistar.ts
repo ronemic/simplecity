@@ -17,6 +17,7 @@ import {
 } from "@/lib/scraper/streamDownload";
 import { retryInitialNavigation } from "@/lib/scraper/navigation";
 import { installLegistarHttpTransport } from "@/lib/scraper/legistarHttpTransport";
+import { waitForSite } from "@/lib/scraper/siteDelay";
 
 const DEFAULT_LEGISTAR_URL = "https://sanmateocounty.legistar.com/Calendar.aspx";
 export const LEGISTAR_MAX_OPTIONAL_DOCUMENT_BYTES = STREAM_DOWNLOAD_MAX_FILE_BYTES;
@@ -520,6 +521,7 @@ export async function waitForLegistarPortal(
   log: (message: string) => void
 ) {
   await retryInitialNavigation(async () => {
+    await waitForSite(portalUrl);
     await page.goto(portalUrl, {
       waitUntil: "networkidle",
       timeout: 60000
@@ -699,6 +701,7 @@ async function scrapeLegistarDetails(context: BrowserContext, meeting: LegistarM
   const page = await context.newPage();
 
   try {
+    await waitForSite(detailUrl);
     await page.goto(detailUrl, {
       waitUntil: "networkidle",
       timeout: 60000
@@ -888,6 +891,7 @@ async function enrichLegislationItem(context: BrowserContext, item: LegistarItem
   const page = await context.newPage();
 
   try {
+    await waitForSite(item.sourceUrl);
     await page.goto(item.sourceUrl, {
       waitUntil: "networkidle",
       timeout: 60000
@@ -1547,6 +1551,7 @@ export async function fetchLegistarApiJson<T>(url: string, options: {
   retryDelayMs?: number;
 } = {}): Promise<T> {
   return retryInitialNavigation(async () => {
+    await waitForSite(url);
     const response = await (options.fetchImpl || fetch)(url, {
       // The edge rejects our former custom scraper user-agent; use native HTTP defaults.
       headers: { Accept: "application/json" },
@@ -1873,12 +1878,16 @@ export async function showLegistarCalendarPeriod(
   try {
     const arrow = page.locator(`${LEGISTAR_CALENDAR_PREFIX}lstYears_Arrow`);
     if (!(await arrow.count())) throw new Error("the period menu is missing");
+    await waitForSite(page.url());
     await arrow.click();
     await page.locator(`${LEGISTAR_CALENDAR_PREFIX}lstYears_DropDown li`, {
       hasText: new RegExp(`^${period}$`)
     }).click({ timeout: 10_000 });
     const search = page.locator(`${LEGISTAR_CALENDAR_PREFIX}btnSearch`);
-    if (await search.count()) await search.click();
+    if (await search.count()) {
+      await waitForSite(page.url());
+      await search.click();
+    }
     await page.waitForLoadState("networkidle", { timeout: 30_000 }).catch(() => undefined);
 
     for (let attempt = 0; attempt < 15; attempt += 1) {

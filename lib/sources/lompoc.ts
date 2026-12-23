@@ -7,6 +7,7 @@ import type { ScrapePortalOptions } from "@/lib/scraper/primegov";
 import { getJurisdictionDocumentsDir } from "@/lib/scraper/downloadDocuments";
 import { filterMeetingsToWindow, getMeetingWindow } from "@/lib/utils/meetingWindow";
 import { parseMeetingDate } from "@/lib/utils/date";
+import { waitForSite } from "@/lib/scraper/siteDelay";
 
 const runFile = promisify(execFile);
 const helperPath = path.join(process.cwd(), "scripts", "lompoc_fetch.py");
@@ -14,6 +15,7 @@ const helperPath = path.join(process.cwd(), "scripts", "lompoc_fetch.py");
 async function fetchLompocSource(kind: "html" | "pdf", url: string, output?: string) {
   const python = process.env.LOMPOC_PYTHON || "python3";
   try {
+    await waitForSite(url);
     const result = await runFile(python, [helperPath, kind, url, ...(output ? [output] : [])], {
       timeout: 60_000,
       maxBuffer: 5 * 1024 * 1024

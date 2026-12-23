@@ -45,6 +45,7 @@ function calendarPage(grids: string[]) {
   });
   return {
     page: {
+      url: () => "https://city.legistar.com/Calendar.aspx",
       locator,
       waitForLoadState: async () => undefined,
       waitForTimeout: async () => undefined

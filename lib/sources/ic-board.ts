@@ -6,6 +6,7 @@ import type { ScrapePortalOptions } from "@/lib/scraper/primegov";
 import { downloadOfficialSiteDocuments } from "@/lib/scraper/downloadDocuments";
 import { getMeetingWindow, filterMeetingsToWindow } from "@/lib/utils/meetingWindow";
 import { civicCalendarDay, parseMeetingDate } from "@/lib/utils/date";
+import { waitForSite } from "@/lib/scraper/siteDelay";
 
 // ic-Board's edge refuses the default scraper/headless user-agent.
 export const IC_BOARD_USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
@@ -171,6 +172,7 @@ export function icBoardPrintUrl(href: string, source: string) {
 }
 
 async function open(page: Page, url: string) {
+  await waitForSite(url);
   const response = await page.goto(url, { waitUntil: "domcontentloaded", timeout: 45_000 });
   if (!response?.ok()) throw new Error(`ic-Board source returned HTTP ${response?.status() ?? "unknown"}: ${url}`);
   await page.evaluate("globalThis.__name = (value) => value");
@@ -210,6 +212,7 @@ export async function scrapeIcBoardMeetings(options: ScrapePortalOptions & { jur
       const year = Number(fiscalYear.match(/^FY(\d{4})-/)?.[1]);
       if (!year || (!options.allVisible && (Date.UTC(year, 6, 1) >= window.end || Date.UTC(year + 1, 6, 1) <= window.start))) continue;
       if (options.shouldStop?.()) break;
+      await waitForSite(source);
       await Promise.all([
         page.waitForNavigation({ waitUntil: "domcontentloaded", timeout: 30_000 }),
         page.locator('select[id$="_ddlMeetings"]').selectOption(fiscalYear)

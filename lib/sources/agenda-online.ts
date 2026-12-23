@@ -16,6 +16,7 @@ import {
   createStreamDownloadBudget,
   streamDownloadToTemp
 } from "@/lib/scraper/streamDownload";
+import { waitForSite } from "@/lib/scraper/siteDelay";
 
 type AgendaOnlineRow = {
   meetingId: string;
@@ -76,6 +77,7 @@ export async function openAgendaOnlineMeetingRows(
 
     let status: number | null = null;
     try {
+      await waitForSite(url);
       const response = await page.goto(url, {
         waitUntil: "domcontentloaded",
         timeout: timeoutMs
@@ -178,6 +180,7 @@ export async function discoverRedwoodCityMinutes(
   page: Page,
   timeoutMs = 60_000
 ) {
+  await waitForSite(REDWOOD_CITY_MINUTES_FOLDER_URL);
   await page.goto(REDWOOD_CITY_MINUTES_FOLDER_URL, {
     waitUntil: "domcontentloaded",
     timeout: timeoutMs
@@ -217,6 +220,7 @@ export async function downloadLaserficheMinutes(
       )) {
         if (shouldStop?.()) return { downloaded, failed };
         try {
+          await waitForSite(document.url);
           await page.goto(document.url, { waitUntil: "domcontentloaded", timeout: 60_000 });
           await page.locator("#PdfDialog_PdfDownloadLink").click();
           const generatedPdf = Promise.race([
@@ -235,6 +239,7 @@ export async function downloadLaserficheMinutes(
           // If the click below throws, nothing awaits this race; keep its later
           // rejection from becoming an unhandled rejection that ends the process.
           generatedPdf.catch(() => undefined);
+          await waitForSite(document.url);
           await page.locator("#PdfDialog_download").click();
           const generated = await generatedPdf;
           const filename = `${slugify(meeting.externalId || meeting.title)}__minutes__${slugify(document.label)}.pdf`;
@@ -348,6 +353,7 @@ export async function resolveDocumentStreams(context: BrowserContext, meetings: 
       const invokePath = isAttachment
         ? `/AgendaOnline/Documents/InvokeDownloadAttachment/${encodeURIComponent(documentName)}?meetingId=${meetingId}&itemId=${itemId}&publishId=${publishId}&isSection=${isSection}&documentType=${documentType}`
         : `/AgendaOnline/Documents/InvokeDownloadMeetingDocument/${encodeURIComponent(documentName)}?meetingId=${meetingId}&documentType=${documentType}`;
+      await waitForSite(source.origin);
       const response = await context.request.post(new URL(invokePath, source.origin).toString(), {
         headers: { Referer: document.url }
       });
@@ -406,6 +412,7 @@ export async function discoverAgendaOnlineAttachments(
     const agendaUrl = new URL("/AgendaOnline/Meetings/ViewMeetingAgenda", detailsUrl.origin);
     agendaUrl.searchParams.set("meetingId", meetingId);
     agendaUrl.searchParams.set("type", "agenda");
+    await waitForSite(agendaUrl.toString());
     await page.goto(agendaUrl.toString(), { waitUntil: "domcontentloaded", timeout: 60_000 });
     await page.evaluate("globalThis.__name = (value) => value");
     const itemLinks = await page.evaluate(() => Array.from(document.querySelectorAll("a[href]"))
@@ -428,6 +435,7 @@ export async function discoverAgendaOnlineAttachments(
       itemUrl.searchParams.set("isSection", "false");
       itemUrl.searchParams.set("type", "agenda");
       try {
+        await waitForSite(itemUrl.toString());
         await page.goto(itemUrl.toString(), { waitUntil: "domcontentloaded", timeout: 60_000 });
         await page.evaluate("globalThis.__name = (value) => value");
         const attachments = await page.evaluate(() => Array.from(document.querySelectorAll("a[href]"))

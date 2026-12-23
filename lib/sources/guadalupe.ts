@@ -8,6 +8,7 @@ import { visitAgendaPdfPages } from "@/lib/scraper/agendaAttachments";
 import { filterMeetingsToWindow, getMeetingWindow } from "@/lib/utils/meetingWindow";
 import { parseMeetingDate } from "@/lib/utils/date";
 import { retryInitialNavigation } from "@/lib/scraper/navigation";
+import { waitForSite } from "@/lib/scraper/siteDelay";
 
 /**
  * The City of Guadalupe publishes council records as WordPress "lsvrdocument"
@@ -458,6 +459,7 @@ async function fetchWithRetry(url: string, timeoutMs: number) {
   let failure: unknown;
   for (let attempt = 0; attempt < 3; attempt += 1) {
     try {
+      await waitForSite(url);
       const response = await fetch(url, {
         signal: AbortSignal.timeout(timeoutMs)
       });
@@ -477,6 +479,7 @@ export async function fetchGuadalupeDocumentPage(url: string, options: {
   retryDelayMs?: number;
 } = {}) {
   const readPage = (target: string) => retryInitialNavigation(async () => {
+    await waitForSite(target);
     const response = await (options.fetchImpl || fetch)(target, {
       signal: AbortSignal.timeout(30_000),
       cache: "no-store",

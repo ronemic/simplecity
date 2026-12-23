@@ -19,6 +19,7 @@ import { scrapeLegistarMeetings } from "@/lib/sources/legistar";
 import { cleanText, slugify } from "@/lib/utils/slug";
 import { civicCalendarDay, parseMeetingDate } from "@/lib/utils/date";
 import { getMeetingWindow } from "@/lib/utils/meetingWindow";
+import { waitForSite } from "@/lib/scraper/siteDelay";
 
 export const SANTA_BARBARA_PLANNING_COMMISSION_URL =
   "https://www.countyofsb.org/pl-county-planning-commission";
@@ -154,6 +155,7 @@ function boxFileUrl(fileId: number) {
 }
 
 async function fetchBoxHtml(url: string) {
+  await waitForSite(url);
   const response = await fetch(url, {
     headers: {
       Accept: "text/html,application/xhtml+xml",

@@ -2,6 +2,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import type { AgendaItem, PrimeGovDocument, PrimeGovMeeting } from "@/lib/types";
 import { getJurisdictionDocumentsDir } from "@/lib/scraper/downloadDocuments";
+import { waitForSite } from "@/lib/scraper/siteDelay";
 
 /**
  * CivicClerk's public portal renders each agenda from its public API: the
@@ -122,6 +123,7 @@ async function fetchJson<T>(url: string): Promise<T> {
   let failure: unknown;
   for (let attempt = 0; attempt < 3; attempt += 1) {
     try {
+      await waitForSite(url);
       const response = await fetch(url, {
         signal: AbortSignal.timeout(30_000),
         headers: { Accept: "application/json", "User-Agent": "Mozilla/5.0 SimpleCity CivicClerk agenda scraper" }
@@ -138,6 +140,7 @@ async function fetchJson<T>(url: string): Promise<T> {
 
 async function downloadAttachment(signedUrl: string, target: string) {
   if (!isSignedCivicClerkBlob(signedUrl)) throw new Error("Attachment is not hosted by CivicClerk.");
+  await waitForSite(signedUrl);
   const response = await fetch(signedUrl, { signal: AbortSignal.timeout(120_000) });
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
   const declared = Number(response.headers.get("content-length") || "0");

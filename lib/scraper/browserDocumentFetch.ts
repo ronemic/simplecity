@@ -1,5 +1,6 @@
 import type { Page } from "playwright";
 import { setTimeout as delay } from "node:timers/promises";
+import { waitForSite } from "@/lib/scraper/siteDelay";
 
 /**
  * Keep public document requests in the portal's browser session. Some eSCRIBE
@@ -86,6 +87,7 @@ export function createBrowserDocumentFetch(
           // A fetch response cannot execute the challenge's scripts. A normal
           // navigation lets full Chromium establish the site's browser session.
           // Downloads are cancelled; only the bounded stream below is retained.
+          await waitForSite(url.toString());
           await challengePage.goto(url.toString(), {
             waitUntil: "domcontentloaded", timeout: 10_000
           }).catch(() => undefined);
@@ -96,6 +98,7 @@ export function createBrowserDocumentFetch(
             await response.dispose();
             await new Promise((resolve) => setTimeout(resolve, 1000));
             signal?.throwIfAborted();
+            await waitForSite(url.toString());
             response = await request();
             metadata = await response.evaluate(({ status, headers }) => ({ status, headers }));
           }
