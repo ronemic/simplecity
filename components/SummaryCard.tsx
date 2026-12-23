@@ -147,8 +147,7 @@ function getPrimaryCategory(card: SummaryCardRow) {
 
 /**
  * The badge for a card whose stored status hides or contradicts its recorded
- * result. Returns null when the stored status can stand. Outcome headlines may be
- * translated, so this relies on the result kind.
+ * result. Returns null when the stored status can stand.
  */
 function recordedResultLabel(
   status: string,
@@ -166,7 +165,7 @@ function recordedResultLabel(
     case "rejected":
       return outcomeLabel(locale, outcome.kind);
     case "continued":
-      return /\b(?:referred|remiti|referi)/i.test(outcome.headline)
+      return /^referred\b/i.test(outcome.source_headline || outcome.headline)
         ? outcomeLabel(locale, "other")
         : statusLabel(locale, "Tabled");
     default:

@@ -281,6 +281,8 @@ export type DecisionOutcome = {
   platform?: string | null;
   kind: DecisionOutcomeKind;
   headline: string;
+  /** The English headline, when `headline` holds a translation of it. */
+  source_headline?: string;
   summary: string;
   decided_at?: string | null;
   vote?: string | null;

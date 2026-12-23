@@ -178,6 +178,7 @@ export function applyDecisionOutcomeTranslation(
 
   return {
     ...outcome,
+    source_headline: outcome.source_headline || outcome.headline,
     headline: normalizedTranslation.headline,
     summary: normalizedTranslation.summary,
     vote: normalizedTranslation.vote,

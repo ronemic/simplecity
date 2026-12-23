@@ -7,6 +7,8 @@ import {
   statusSummary
 } from "../components/SummaryCard";
 import { t } from "../lib/i18n";
+import { decisionOutcomeTranslationFingerprint } from "../lib/db/translationFingerprint";
+import { applyDecisionOutcomeTranslation } from "../lib/i18n/decisionOutcome";
 import type { DecisionOutcome, SummaryCardRow } from "../lib/types";
 
 test("official-source fallback cards are identified without affecting normal summaries", () => {
@@ -144,6 +146,30 @@ test("an attached result takes precedence over the awaiting-result state", () =>
   assert.equal(statusSummary(card, "es", outcome).label, "Aprobada");
 });
 
+test("a referred item has the same badge in English and Spanish", () => {
+  const card = {
+    status: "Under discussion",
+    meetings: { status: "Past", date_text: "Jul 15, 2026", meeting_datetime: null }
+  } as SummaryCardRow;
+  const outcome = {
+    kind: "continued" as const,
+    headline: "Referred",
+    summary: "The committee referred this item to staff.",
+    vote: null,
+    next_step: null
+  };
+  const spanish = applyDecisionOutcomeTranslation(outcome, {
+    headline: "Derivado",
+    summary: "El comité derivó este punto al personal.",
+    vote: null,
+    next_step: null,
+    source_fingerprint: decisionOutcomeTranslationFingerprint(outcome)
+  });
+  assert.equal(spanish.headline, "Derivado");
+  assert.equal(statusSummary(card, "en", outcome).label, "Other action");
+  assert.equal(statusSummary(card, "es", spanish).label, "Otra acción");
+});
+
 test("the status badge never contradicts a recorded result", () => {
   const label = (
     status: string,
@@ -167,7 +193,6 @@ test("the status badge never contradicts a recorded result", () => {
   assert.equal(label("Passed", "other", "Recomendado para aprobación", "es"), "Resultado registrado");
   assert.equal(label("Passed", "amended", "Amended in committee"), "Amended");
   assert.equal(label("Under discussion", "continued", "Referred"), "Other action");
-  assert.equal(label("Under discussion", "continued", "Remitido", "es"), "Otra acción");
   // Statuses that claim nothing about the vote stay as they are.
   assert.equal(label("Information only", "approved", "Approved"), "Info only");
   assert.equal(label("Routine approval", "approved", "Approved"), "Routine approval");

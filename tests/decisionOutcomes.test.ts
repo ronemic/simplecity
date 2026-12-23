@@ -1954,6 +1954,7 @@ test("standardizes the no-action outcome in natural Spanish", () => {
 
   assert.deepEqual(applyDecisionOutcomeTranslation(outcome, translation), {
     ...outcome,
+    source_headline: "No action taken",
     headline: "No se tomó ninguna medida",
     summary: "El acta oficial registra que no se tomó ninguna medida sobre este punto."
   });
@@ -2036,6 +2037,7 @@ test("Spanish decision outcome copy replaces English only while its fingerprint 
 
   assert.deepEqual(applyDecisionOutcomeTranslation(outcome, spanish), {
     ...outcome,
+    source_headline: "Passed",
     headline: spanish.headline,
     summary: spanish.summary,
     vote: spanish.vote,
