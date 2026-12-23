@@ -193,6 +193,25 @@ test("interprets Legistar pass flags in the context of their procedural action",
   );
 });
 
+test("a passed motion to disapprove or file an item did not approve it", () => {
+  const board = meeting("san-francisco");
+  const outcome = (action: string, result = "Pass", at = board) => {
+    const { kind, headline } = interpretOfficialAction(action, result, at);
+    return `${kind}: ${headline}`;
+  };
+  assert.equal(outcome("DISAPPROVED"), "rejected: Disapproved");
+  assert.equal(
+    outcome("DISAPPROVED", "Pass", meeting("san-francisco", { title: "Rules Committee" })),
+    "rejected: Disapproved"
+  );
+  assert.equal(outcome("FILED"), "other: Filed");
+  assert.equal(outcome("Received and filed"), "other: Received and filed");
+  assert.equal(outcome("REFERRED"), "continued: Referred");
+  // The motion itself failed, so the item was neither disapproved nor filed.
+  assert.equal(outcome("DISAPPROVED", "Fail"), "rejected: Motion failed");
+  assert.equal(outcome("FILED", "Fail"), "rejected: Motion failed");
+});
+
 test("Santa Barbara Planning Commission actions remain advisory recommendations", () => {
   const planningCommission = meeting("santa-barbara-county", {
     title: "County Planning Commission"
@@ -1328,6 +1347,10 @@ test("reconciles all ten May 12 outcomes to their existing agenda cards", async 
             return {
               async eq() {
                 return { data: cardRows, error: null };
+              },
+              // The status sync reads these cards again; none carries a status.
+              async in() {
+                return { data: cardRows, error: null };
               }
             };
           }
@@ -2367,7 +2390,12 @@ test("a run that cannot call the LLM keeps cached explanations for unchanged res
     const supabase = {
       from(table: string) {
         if (table === "summary_cards") {
-          return { select() { return { async eq() { return { data: cardRows, error: null }; } }; } };
+          return {
+            select() {
+              const cards = async () => ({ data: cardRows, error: null });
+              return { eq: cards, in: cards };
+            }
+          };
         }
         return {
           select() { return { async in() { return { data: cached, error: null }; } }; },

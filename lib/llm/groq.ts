@@ -22,6 +22,7 @@ import { buildSimpleCityUserPrompt, SIMPLECITY_SYSTEM_PROMPT } from "./prompts";
 import { stripPageFurniture } from "./pageFurniture";
 import { applyMeetingTopicPolicy } from "./topicPolicy";
 import { applyClosedSessionStatusPolicy } from "./closedSessionPolicy";
+import { applyOfficialStatusPolicy } from "./officialStatusPolicy";
 import {
   parseAndValidateSummary,
   parsePossiblyWrappedJson,
@@ -959,6 +960,10 @@ function combineBatchSummaries(
   };
 }
 
+function applyStatusPolicies(meeting: LlmReadyMeeting, summary: SimpleCitySummary) {
+  return applyClosedSessionStatusPolicy(meeting, applyOfficialStatusPolicy(meeting, summary));
+}
+
 export async function runSummaryBatchesSequentially<T>(
   batches: T[],
   generate: (batch: T, index: number) => Promise<{
@@ -1029,7 +1034,7 @@ export async function generateSummaryForMeeting(
     const result = await generateSummaryForInput(meeting, options);
     return {
       ...result,
-      summary: applyClosedSessionStatusPolicy(meeting, applyMeetingTopicPolicy(meeting, result.summary))
+      summary: applyStatusPolicies(meeting, applyMeetingTopicPolicy(meeting, result.summary))
     };
   }
 
@@ -1075,6 +1080,6 @@ export async function generateSummaryForMeeting(
   );
   return {
     ...combined,
-    summary: applyClosedSessionStatusPolicy(meeting, applyMeetingTopicPolicy(meeting, combined.summary))
+    summary: applyStatusPolicies(meeting, applyMeetingTopicPolicy(meeting, combined.summary))
   };
 }

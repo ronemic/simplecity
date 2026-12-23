@@ -12,6 +12,7 @@ import {
   hasDecisionOutcomeExplanationProvider
 } from "@/lib/outcomes/generateDecisionOutcomeExplanations";
 import { translateAndUpsertDecisionOutcomes } from "@/lib/db/upsertDecisionOutcomeTranslations";
+import { syncCardStatusesWithOutcomes } from "@/lib/db/cardStatusSync";
 import { hasTranslationProvider } from "@/lib/llm/translate";
 import { findGuardedAgendaItemMatch } from "@/lib/outcomes/extractDecisionOutcome";
 import { resultsComeOnlyFromOwnItem, uniqueSourceItemIds } from "@/lib/utils/sourceItemIdentity";
@@ -568,6 +569,11 @@ export async function reconcileDecisionOutcomesForMeeting(
   }
   if (error) {
     throw new Error(`Failed to upsert decision outcomes: ${error.message}`);
+  }
+
+  const statusesUpdated = await syncCardStatusesWithOutcomes(supabase, rows);
+  if (statusesUpdated > 0) {
+    options.log?.(`Updated ${statusesUpdated} card status(es) to match their official results.`);
   }
 
   if (options.translateWithLlm && hasTranslationProvider()) {

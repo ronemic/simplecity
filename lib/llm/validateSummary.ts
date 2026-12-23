@@ -14,6 +14,7 @@ import { extractMeetingWideParticipationContext } from "@/lib/scraper/agendaItem
 import { civicCalendarDay, parseMeetingDate } from "@/lib/utils/date";
 import {
   ACTED_ON_CARD_STATUSES,
+  correctedCardStatus,
   officialItemStatusSignal,
   PENDING_CARD_STATUSES
 } from "@/lib/utils/officialItemStatus";
@@ -982,7 +983,7 @@ export function validateSimpleCitySummary(
         closes: commentWindow.closes,
         actionTexts: [howToAct.submitComment, howToAct.email]
       });
-      const status = cleanStatus(card.status);
+      let status = cleanStatus(card.status);
       const source = resolveOfficialSource(card.source, options);
       const cardSourceText = options.sourceTextForCard?.(
         sourceItemId,
@@ -1086,12 +1087,13 @@ export function validateSimpleCitySummary(
         status === "Passed" &&
         (officialSignal === "continued" ||
           officialSignal === "failed" ||
+          officialSignal === "not_decided" ||
           officialSignal === "no_action")
       ) {
         options.onIssue?.({
           agendaItem: card.agendaItem,
           reason:
-            `The official record shows this item was ${officialSignal === "continued" ? "continued" : officialSignal === "failed" ? "not approved" : "not acted on"}, ` +
+            `The official record shows this item was ${officialSignal === "continued" ? "continued" : officialSignal === "failed" ? "not approved" : officialSignal === "not_decided" ? "referred or filed, not approved" : "not acted on"}, ` +
             `so status "Passed" is wrong. Use the status matching what the body actually did.`,
           cardIndex: index,
           repairable: true,
@@ -1106,16 +1108,19 @@ export function validateSimpleCitySummary(
         options.meetingStatus === "Past" &&
         PENDING_CARD_STATUSES.has(status)
       ) {
+        // The record settles the status, so correct it here. Asking the model to
+        // repair one field costs more than writing the whole card did.
+        const recordedStatus = correctedCardStatus(status, officialAction!, options.meetingStatus);
         options.onIssue?.({
           agendaItem: card.agendaItem,
           reason:
             `The official record already shows a recorded result for this item, so status "${status}" ` +
-            "is wrong. Use the status matching what the body actually did.",
+            `was replaced with "${recordedStatus}".`,
           cardIndex: index,
-          repairable: true,
-          outcome: "reject"
+          repairable: false,
+          outcome: "warning"
         });
-        return null;
+        status = recordedStatus;
       }
 
       if (unsupportedValues.length > 0) {
