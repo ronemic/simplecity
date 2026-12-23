@@ -74,6 +74,12 @@ export function officialSourceFallbackInfo(
         label: "Punto omitido del resumen"
       };
     }
+    if (reason === "source_conflict") {
+      return {
+        reason,
+        label: "Las fuentes oficiales no coinciden"
+      };
+    }
     return {
       reason,
       label: "Resumen no disponible"
@@ -96,6 +102,12 @@ export function officialSourceFallbackInfo(
     return {
       reason,
       label: "Item omitted from summary"
+    };
+  }
+  if (reason === "source_conflict") {
+    return {
+      reason,
+      label: "Official sources disagree"
     };
   }
   return {

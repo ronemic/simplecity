@@ -6,7 +6,10 @@ import {
   officialSourceFallbackSummary,
   uncoveredAgendaItems
 } from "@/lib/llm/agendaItemCoverage";
+import { generateSummaryForMeeting } from "@/lib/llm/groq";
 import type { AgendaItem, LlmReadyMeeting, SimpleCitySummary } from "@/lib/types";
+import { officialSourceFallbackReason } from "@/lib/utils/summaryFallback";
+import { officialSourceFallbackInfo } from "@/components/SummaryCard";
 
 function item(id: string, title: string): AgendaItem {
   return {
@@ -248,4 +251,70 @@ test("retries residual omitted items in one bounded small batch before using fal
   assert.deepEqual(completed.retriedItemIds, ["4A", "4B", "4C"]);
   assert.deepEqual(completed.fallbackItemIds, ["4C"]);
   assert.deepEqual(completed.summary.cards.map((card) => card.sourceItemId), ["4A", "4B", "4C"]);
+});
+
+test("an item whose official titles conflict costs no request and says why it has no summary", async () => {
+  const conflicting = { ...item("1", "Presentation of awards"), extractionError: "Conflicting agenda titles for 1" };
+  const requested: string[][] = [];
+  const result = await completeAgendaItemCoverage(
+    meeting([conflicting, item("2", "Library lease")]),
+    { summary: emptySummary(), raw: {} },
+    {
+      generate: async (retryMeeting) => {
+        requested.push((retryMeeting.items || []).map((entry) => entry.externalId));
+        return { summary: emptySummary(), raw: {} };
+      }
+    }
+  );
+
+  assert.ok(requested.length > 0);
+  assert.ok(requested.every((ids) => !ids.includes("1")));
+  assert.equal(result.fallbackReasons["1"], "source_conflict");
+  assert.equal(result.fallbackReasons["2"], "summary_omitted");
+
+  // Readers, ranking, retries and the translation backfill all find fallback
+  // cards by this text, so it has to be recognized in both languages.
+  const english = result.summary.cards.find((card) => card.sourceItemId === "1")!;
+  const spanish = result.summary.translations?.es?.cards[result.summary.cards.indexOf(english)];
+  assert.equal(officialSourceFallbackReason(english.whyItMatters), "source_conflict");
+  assert.equal(officialSourceFallbackReason(spanish?.whyItMatters), "source_conflict");
+  const card = { why_it_matters: english.whyItMatters };
+  assert.equal(officialSourceFallbackInfo(card, "en")?.label, "Official sources disagree");
+  assert.equal(officialSourceFallbackInfo(card, "es")?.label, "Las fuentes oficiales no coinciden");
+});
+
+test("a meeting with only conflicting items makes no request at all", async () => {
+  const originalFetch = globalThis.fetch;
+  let requests = 0;
+  globalThis.fetch = async () => {
+    requests += 1;
+    throw new Error("no request expected");
+  };
+  try {
+    const result = await generateSummaryForMeeting(
+      meeting([{ ...item("1", "Awards"), extractionError: "Conflicting agenda titles for 1" }])
+    );
+    assert.equal(requests, 0);
+    assert.deepEqual(result.summary.cards, []);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("only the item whose card was rejected is labelled as unverified", async () => {
+  const result = await completeAgendaItemCoverage(
+    meeting([item("1", "Library lease"), item("2", "Park contract")]),
+    {
+      summary: emptySummary(),
+      raw: {
+        simplecityValidation: {
+          issues: [
+            { reason: "Unsupported values", sourceItemId: "1", outcome: "reject" },
+            { reason: "Participation details removed", sourceItemId: "2", outcome: "warning" }
+          ]
+        }
+      }
+    }
+  );
+  assert.deepEqual(result.fallbackReasons, { 1: "validation_failed", 2: "summary_omitted" });
 });

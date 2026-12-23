@@ -1,4 +1,5 @@
 import type { LlmReadyMeeting, SimpleCitySummary } from "@/lib/types";
+import { canSummarizeAgendaItem } from "@/lib/llm/agendaItemCoverage";
 import {
   extractMeetingWideParticipationContext,
   formatAgendaItemContexts,
@@ -298,7 +299,7 @@ function buildRegenerationGuidance(meeting: LlmReadyMeeting, result: SummaryRequ
 The previous response could not be fully used:
 ${issueSummary}
 
-Re-check the raw agenda text item by item. Include every non-routine, source-supported item with public impact. Also include transparency routine items when the source gives enough detail for residents to verify the record or understand participation, such as consequential minutes approvals, grouped consent-calendar summaries, agenda changes, public-comment instructions, meaningful staff updates, decision-making appointments, listed closed-session topics, relevant proclamations, cancellations, continuances, special meeting notices, and named ceremonial adjournments.
+Re-check the raw agenda text item by item. Write one card for each non-routine, source-supported item with public impact. Also include transparency routine items when the source gives enough detail for residents to verify the record or understand participation, such as consequential minutes approvals, agenda changes, public-comment instructions, meaningful staff updates, decision-making appointments, listed closed-session topics, relevant proclamations, cancellations, continuances, special meeting notices, and named ceremonial adjournments.
 
 Keep the strict grounding rules: use only exact values visible in the provided text, write "Not listed in the source document." when a detail is missing, and use one of the official source URLs from the meeting metadata. If the source text is partial, noisy, row-only, or truncated, keep the card only when the core item is visible and set confidence to "medium" or "low". If there truly are no non-routine or transparency-worthy source-supported items, return an empty cards array.`;
 }
@@ -1027,6 +1028,30 @@ export async function generateSummaryForMeeting(
     ...options,
     requestGroup: options.requestGroup || meeting.id
   };
+  const conflictingItems = (meeting.items || []).filter((item) => !canSummarizeAgendaItem(item));
+  if (conflictingItems.length > 0) {
+    options.log?.(
+      `Not requesting summaries for ${conflictingItems.length} agenda item(s) in ${meeting.title} whose official titles conflict.`
+    );
+    meeting = { ...meeting, items: (meeting.items || []).filter(canSummarizeAgendaItem) };
+    if (meeting.items?.length === 0) {
+      return {
+        summary: {
+          meetingSummary: {
+            title: meeting.title,
+            date: meeting.dateText || "Not listed in the source document.",
+            status: meeting.status,
+            oneSentenceSummary: "Official agenda items are listed without a detailed summary."
+          },
+          cards: []
+        },
+        raw: {
+          skipped: true,
+          reason: "agenda_item_sources_conflict"
+        }
+      };
+    }
+  }
   options.log?.(`Starting LLM summary for ${meeting.title}.`);
   const batches = buildAgendaItemSummaryBatches(meeting);
 

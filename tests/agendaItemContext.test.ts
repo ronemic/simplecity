@@ -451,6 +451,70 @@ test("conflicting merged titles retain coherent original fields and flag the con
   assert.match(result.extractionError!, /Conflicting agenda titles/);
 });
 
+test("one item listed under two spellings of its title is not a conflict", () => {
+  const merge = (left: string, right: string) => {
+    const [result, ...rest] = mergeAgendaItems(
+      [{ ...mergeItem("4", "original", left, []), title: left }],
+      [{ ...mergeItem("4", "extracted", right, []), title: right }]
+    );
+    assert.equal(rest.length, 0);
+    assert.equal(result.externalId, "original");
+    return result;
+  };
+  const same: Array<[string, string]> = [
+    // Santa Clara County
+    ["Approve License Agreement with Vysh Inc.", "Approve License Agreement with Vysh Inc. (ID# 131290)"],
+    ["BOS-2026-94 : Adopt Resolution approving the sale of property.", "Adopt Resolution approving the sale of property. (ID# 129882)"],
+    ["Minutes Approval:", "Minutes Approval: a. Approve minutes of the September 18, 2026 Regular Meeting."],
+    // Menlo Park
+    ["Approve fiscal year 2026 -27 budget principles", "Approve fiscal year 2026-27 budget principles (Staff Report #26-055-CC)"]
+  ];
+  for (const [left, right] of same) {
+    const result = merge(left, right);
+    assert.equal(result.extractionError ?? null, null, left);
+    assert.equal(result.title, left);
+  }
+
+  // A title cut off mid-sentence takes the complete one.
+  for (const [left, right] of [
+    ["Consider", "Consider recommendations relating to election of Officers."],
+    ["Consider and make a", "Consider and make a recommendation to the Planning Commission."],
+    ["Senate Bill 9 (SB", "Senate Bill 9 (SB 9) Ordinance Update"]
+  ]) {
+    const result = merge(left, right);
+    assert.equal(result.extractionError ?? null, null, left);
+    assert.equal(result.title, right);
+  }
+
+  for (const [left, right] of [
+    ["Approve the February 26 meeting minutes", "Approve the March 18 meeting minutes"],
+    ["Park maintenance contract", "Library maintenance contract"],
+    ["Public", "Public hearing on the housing element"]
+  ]) {
+    assert.match(merge(left, right).extractionError!, /Conflicting agenda titles/, left);
+  }
+});
+
+test("a printed heading that shares a number with a real item does not break the item", () => {
+  const text = [
+    "1. ROLL CALL AND PLEDGE OF ALLEGIANCE",
+    "2. PRESENTATIONS FROM THE FLOOR",
+    "Persons wishing to address the Commission on any subject not on the agenda are invited to do so now.",
+    "3. PUBLIC HEARING Consider an ordinance on tree removal",
+    "4. REPORTS FROM THE COMMISSIONERS",
+    "5. COMMUNITY DEVELOPMENT DIRECTOR’S REPORT"
+  ].join("\n");
+  const extracted = extractAgendaItemsFromText(meeting, text);
+  const headings = extracted
+    .filter((item) => item.itemType === "Section Heading")
+    .map((item) => item.agendaNumber);
+  assert.deepEqual(headings, ["1", "2", "4", "5"]);
+
+  const permit = { ...mergeItem("4", "permit", "Site development permit", []), title: "Site development permit at Estacada Way" };
+  const merged = mergeAgendaItems([permit], extracted);
+  assert.deepEqual(merged.find((item) => item.agendaNumber === "4"), permit);
+});
+
 
 test("wrapped and flattened property labels never turn decimal values into headings", () => {
   for (const separator of [" ", "\n"]) {

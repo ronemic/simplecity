@@ -201,6 +201,7 @@ const SummarySchema = z.object({
 });
 
 export type SummaryValidationIssue = {
+  sourceItemId?: string;
   agendaItem?: string;
   reason: string;
   value?: string;
@@ -996,12 +997,14 @@ export function validateSimpleCitySummary(
         });
         return null;
       }
+      const reportIssue = (issue: SummaryValidationIssue) =>
+        options.onIssue?.(sourceItemId ? { sourceItemId, ...issue } : issue);
       const canonicalAgendaItem = canonicalizeAgendaItemLabel(
         card.agendaItem,
         options.sourceIdentityForCard?.(sourceItemId, card.agendaItem) || null
       );
       if (canonicalAgendaItem.changed) {
-        options.onIssue?.({
+        reportIssue({
           agendaItem: card.agendaItem.slice(0, 120),
           reason: "Agenda identifier was normalized from structured official-source metadata.",
           cardIndex: index,
@@ -1013,7 +1016,7 @@ export function validateSimpleCitySummary(
 
       const corruptedField = findCardTextCorruption(card);
       if (corruptedField) {
-        options.onIssue?.({
+        reportIssue({
           agendaItem: card.agendaItem.slice(0, 120),
           reason: `Card contained malformed generated text in its ${corruptedField}.`,
           cardIndex: index,
@@ -1025,7 +1028,7 @@ export function validateSimpleCitySummary(
 
       const spanishLeakField = findCardSpanishLeak(card);
       if (spanishLeakField) {
-        options.onIssue?.({
+        reportIssue({
           agendaItem: card.agendaItem.slice(0, 120),
           reason: `Card leaked Spanish translation text into its English ${spanishLeakField}. Every English card field must be written in English; Spanish belongs only in translations.es.`,
           cardIndex: index,
@@ -1052,7 +1055,7 @@ export function validateSimpleCitySummary(
         (isSourceAvailabilityMessage(groundingSourceText) ? "The source is a portal availability message." : null);
 
       if (!substantivePoints.length || evidenceIssue) {
-        options.onIssue?.({
+        reportIssue({
           agendaItem: card.agendaItem,
           reason: evidenceIssue || "Card has no substantive item-specific fact.",
           cardIndex: index,
@@ -1099,7 +1102,7 @@ export function validateSimpleCitySummary(
       });
 
       if (!source) {
-        options.onIssue?.({
+        reportIssue({
           agendaItem: card.agendaItem,
           reason: "Card did not include an official source URL.",
           cardIndex: index,
@@ -1110,7 +1113,7 @@ export function validateSimpleCitySummary(
       }
 
       if (!allowedStatuses.has(status)) {
-        options.onIssue?.({
+        reportIssue({
           agendaItem: card.agendaItem,
           reason: `Unsupported card status: ${status}`,
           cardIndex: index,
@@ -1124,7 +1127,7 @@ export function validateSimpleCitySummary(
         options.meetingStatus === "Upcoming" &&
         (status === "Passed" || status === "Tabled")
       ) {
-        options.onIssue?.({
+        reportIssue({
           agendaItem: card.agendaItem,
           reason: `Upcoming meeting card cannot use historical outcome status: ${status}`,
           cardIndex: index,
@@ -1141,7 +1144,7 @@ export function validateSimpleCitySummary(
       const officialSignal = officialAction ? officialItemStatusSignal(officialAction) : null;
 
       if (officialSignal === "withdrawn" && ACTED_ON_CARD_STATUSES.has(status)) {
-        options.onIssue?.({
+        reportIssue({
           agendaItem: card.agendaItem,
           reason:
             `The official record shows this item was withdrawn, so status "${status}" and any ` +
@@ -1160,7 +1163,7 @@ export function validateSimpleCitySummary(
           officialSignal === "not_decided" ||
           officialSignal === "no_action")
       ) {
-        options.onIssue?.({
+        reportIssue({
           agendaItem: card.agendaItem,
           reason:
             `The official record shows this item was ${officialSignal === "continued" ? "continued" : officialSignal === "failed" ? "not approved" : officialSignal === "not_decided" ? "referred or filed, not approved" : "not acted on"}, ` +
@@ -1181,7 +1184,7 @@ export function validateSimpleCitySummary(
         // The record settles the status, so correct it here. Asking the model to
         // repair one field costs more than writing the whole card did.
         const recordedStatus = correctedCardStatus(status, officialAction!, options.meetingStatus);
-        options.onIssue?.({
+        reportIssue({
           agendaItem: card.agendaItem,
           reason:
             `The official record already shows a recorded result for this item, so status "${status}" ` +
@@ -1197,7 +1200,7 @@ export function validateSimpleCitySummary(
         // Instructions for attending or commenting are the same for every item on
         // the agenda. A detail that cannot be confirmed is removed, so nobody acts
         // on it, and the checked summary of the item is kept.
-        options.onIssue?.({
+        reportIssue({
           agendaItem: card.agendaItem,
           reason: "Participation details that were not found in the source text were removed.",
           value: participationUnsupportedValues.join(", "),
@@ -1208,7 +1211,7 @@ export function validateSimpleCitySummary(
       }
 
       if (itemUnsupportedValues.length > 0) {
-        options.onIssue?.({
+        reportIssue({
           agendaItem: card.agendaItem,
           reason: "Card contains exact values that were not found in the source text.",
           value: itemUnsupportedValues.join(", "),
@@ -1223,7 +1226,7 @@ export function validateSimpleCitySummary(
         [...substantivePoints, card.whyItMatters].join("\n"), groundingSourceText, isGroundedValue
       );
       if (claimIssue) {
-        options.onIssue?.({ agendaItem: card.agendaItem, reason: claimIssue,
+        reportIssue({ agendaItem: card.agendaItem, reason: claimIssue,
           cardIndex: index, repairable: true, outcome: "reject" });
         return null;
       }
@@ -1239,7 +1242,7 @@ export function validateSimpleCitySummary(
         .slice(0, 2);
 
       if (!agendaItem || whatIsHappening.length === 0 || !whyItMatters) {
-        options.onIssue?.({
+        reportIssue({
           agendaItem: card.agendaItem,
           reason: "Card was missing required summary text.",
           cardIndex: index,
@@ -1250,7 +1253,7 @@ export function validateSimpleCitySummary(
       }
 
       if (new Set(normalizedSummaryPoints).size !== normalizedSummaryPoints.length) {
-        options.onIssue?.({
+        reportIssue({
           agendaItem,
           reason: "Card included duplicate what-is-happening points.",
           cardIndex: index,
@@ -1261,7 +1264,7 @@ export function validateSimpleCitySummary(
       }
 
       if (categoryTags.length === 0) {
-        options.onIssue?.({
+        reportIssue({
           agendaItem,
           reason: "Card did not include a supported category tag.",
           cardIndex: index,
@@ -1274,7 +1277,7 @@ export function validateSimpleCitySummary(
       const spanishTranslation = spanishCardTranslations[index];
       const corruptedTranslationField = findTranslationTextCorruption(spanishTranslation);
       if (corruptedTranslationField) {
-        options.onIssue?.({
+        reportIssue({
           agendaItem,
           reason: `Card contained malformed generated text in its ${corruptedTranslationField}.`,
           outcome: "warning"
@@ -1287,7 +1290,7 @@ export function validateSimpleCitySummary(
         ? []
         : untranslatedEnglishCardFields(spanishTranslation);
       if (englishTranslationFields.length > 0) {
-        options.onIssue?.({
+        reportIssue({
           agendaItem,
           reason: `Spanish translation was left in English in ${englishTranslationFields.join(", ")}; the translation was dropped.`,
           outcome: "warning"
