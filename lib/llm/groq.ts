@@ -12,7 +12,7 @@ import {
   fetchLlmResponse,
   getLlmProvidersForInput,
   hasConfiguredLlmProvider,
-  isLlmProcessBudgetExhausted,
+  isLlmProcessBudgetExceededError,
   LlmProcessBudgetExceededError,
   LLM_OPTIONAL_REQUEST_TIMEOUT_MS,
   LLM_REQUEST_TIMEOUT_MS,
@@ -776,9 +776,7 @@ async function verifySummaryTopics(
 
   const topicResults: Array<Awaited<ReturnType<typeof requestTopicValidationWithFallback>>> = [];
   for (const [index, batch] of batches.entries()) {
-    // The summaries are already done, so stop here rather than take budget from
-    // meetings that have none yet.
-    if (options.signal?.aborted || options.shouldStop?.() || isLlmProcessBudgetExhausted()) {
+    if (options.signal?.aborted || options.shouldStop?.()) {
       options.log?.(
         `Stopped topic verification for ${meeting.title} after ${index} of ${batches.length} request(s); the remaining cards keep their generated topics.`
       );
@@ -792,6 +790,8 @@ async function verifySummaryTopics(
           error instanceof Error ? error.message : "Unknown topic verification error"
         }`
       );
+      // Groq does not use this budget, so only a refused request means it is needed.
+      if (isLlmProcessBudgetExceededError(error)) break;
     }
   }
   if (topicResults.length === 0) return { summary: result.summary, raw: result.raw };

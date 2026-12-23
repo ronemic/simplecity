@@ -1572,6 +1572,72 @@ test("checks topics once for the whole meeting and keeps cards when one check fa
   assert.deepEqual(result.summary.cards[11].categoryTags, ["City Services"]);
 });
 
+test("still checks topics on Groq after the OpenRouter budget runs out", async (t) => {
+  const originalFetch = globalThis.fetch;
+  const originalEnv = captureLlmEnv();
+  t.after(() => {
+    globalThis.fetch = originalFetch;
+    restoreLlmEnv(originalEnv);
+    resetLlmProcessBudgetForTests();
+  });
+  setLlmTestEnv();
+  process.env.GROQ_API_KEY = "groq-test-key";
+  process.env.OPENROUTER_API_KEY = "openrouter-test-key";
+
+  const preparedMeeting = meeting();
+  preparedMeeting.items = Array.from({ length: 6 }, (_, index) => ({
+    externalId: `item-${index + 1}`,
+    fileNumber: null,
+    agendaNumber: String(index + 1),
+    itemType: "Business",
+    title: `Decision ${String.fromCharCode(65 + index)}`,
+    action: `Review Decision ${String.fromCharCode(65 + index)}.`,
+    result: null,
+    sourceUrl: "https://city.example/agendas/4",
+    rowText: `Decision ${String.fromCharCode(65 + index)} context`
+  }));
+
+  let checked = 0;
+  globalThis.fetch = (async (url, init) => {
+    const body = JSON.parse(String(init?.body || "{}")) as { messages: Array<{ content: string }> };
+    const user = body.messages[1].content;
+    if (body.messages[0].content.includes("validate civic agenda-card topics")) {
+      assert.match(String(url), /groq\.com/);
+      const indexes = Array.from(user.matchAll(/^CARD (\d+)/gm), (match) => Number(match[1]));
+      checked += indexes.length;
+      return new Response(JSON.stringify({
+        choices: [{ message: { content: JSON.stringify({
+          cards: indexes.map((cardIndex) => ({ cardIndex, categoryTags: ["Transportation"], status: "Under discussion" }))
+        }) } }]
+      }), { status: 200 });
+    }
+    const items = Array.from(user.matchAll(/Source item ID: (\S+)[\s\S]*?Official title: (Decision [A-L])/g));
+    return groqResponse({
+      meetingSummary,
+      cards: items.map(([, sourceItemId, title]) => card({
+        sourceItemId,
+        agendaItem: title,
+        whatIsHappening: [`${title} will be reviewed.`],
+        whyItMatters: `${title} affects city services.`,
+        categoryTags: ["City Services"],
+        status: "Under discussion",
+        howToAct: { attend: "Attend the meeting.", email: "Not listed in the source document.", submitComment: "Not listed in the source document." }
+      }))
+    });
+  }) as typeof fetch;
+
+  resetLlmProcessBudgetForTests({ requests: 0, tokens: 1_000_000 });
+  await assert.rejects(
+    fetchLlmResponse("https://openrouter.ai/test", { body: "{}" }),
+    LlmProcessBudgetExceededError
+  );
+  assert.equal(getLlmProcessBudgetUsage().exhausted, true);
+  const result = await generateSummaryForMeeting(preparedMeeting);
+  assert.equal(result.summary.cards.length, 6);
+  assert.equal(checked, 6);
+  assert.deepEqual(result.summary.cards[5].categoryTags, ["Transportation"]);
+});
+
 test("a repair uses the short instructions and still names every required output field", () => {
   assert.ok(SIMPLECITY_REPAIR_SYSTEM_PROMPT.length < SIMPLECITY_SYSTEM_PROMPT.length / 2);
   for (const field of [
