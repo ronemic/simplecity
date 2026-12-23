@@ -6,6 +6,7 @@ import { downloadOfficialSiteDocuments } from "@/lib/scraper/downloadDocuments";
 import { isMeetingDateInWindow } from "@/lib/utils/meetingWindow";
 import { civicCalendarDay, parseMeetingDate } from "@/lib/utils/date";
 import { cleanText } from "@/lib/utils/slug";
+import { waitForSite } from "@/lib/scraper/siteDelay";
 
 const LASD_ARCHIVE_URL = "https://www.lasdschools.org/284537_2";
 const DEFAULT_NORMAL_REQUEST_CAP = 40;
@@ -360,6 +361,7 @@ export async function scrapeSimbliMeetings(options: ScrapeSimbliOptions): Promis
     if (attempts >= requestCap) throw new Error(`Simbli request cap reached (${attempts}/${requestCap}).`);
     attempts += 1;
     log(`Simbli request ${attempts}/${requestCap}: ${label}.`);
+    await waitForSite(url);
     await page.goto(url, { waitUntil: "domcontentloaded", timeout: 60_000 });
   };
 

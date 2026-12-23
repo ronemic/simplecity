@@ -15,6 +15,7 @@ import { isMeetingDateInWindow } from "@/lib/utils/meetingWindow";
 import { getVideoEmbedUrl } from "@/lib/utils/videoEmbed";
 import { cleanText, slugify } from "@/lib/utils/slug";
 import { retryInitialNavigation } from "@/lib/scraper/navigation";
+import { waitForSite } from "@/lib/scraper/siteDelay";
 
 const DEFAULT_DOCUMENT_TIMEOUT_MS = 60_000;
 
@@ -206,6 +207,7 @@ async function waitForEventList(
   log: (message: string) => void
 ) {
   await retryInitialNavigation(async () => {
+    await waitForSite(portalUrl);
     await page.goto(portalUrl, { waitUntil: "domcontentloaded", timeout: 60_000 });
     await page.waitForSelector('[aria-label="Events by date"] a[role="button"][data-id]', {
       timeout: 60_000
@@ -220,6 +222,7 @@ async function loadMoreEvents(page: Page, direction: "previous" | "upcoming", at
     const button = page.getByRole("button", { name });
     if ((await button.count()) !== 1 || !(await button.isEnabled())) return;
     const before = await page.locator('[aria-label="Events by date"] a[role="button"][data-id]').count();
+    await waitForSite(page.url());
     await button.click();
     const expanded = await page
       .waitForFunction(
@@ -553,6 +556,7 @@ export async function scrapeCivicClerkMeetings(
       const mediaUrl = new URL(`/event/${eventId}/media`, portalUrl).toString();
 
       try {
+        await waitForSite(filesUrl);
         await page.goto(filesUrl, { waitUntil: "domcontentloaded", timeout: 60_000 });
         await page.waitForSelector('[aria-label="Meeting Files List"], [role="tabpanel"]', {
           timeout: 30_000
@@ -571,6 +575,7 @@ export async function scrapeCivicClerkMeetings(
       }
 
       try {
+        await waitForSite(mediaUrl);
         await page.goto(mediaUrl, { waitUntil: "domcontentloaded", timeout: 30_000 });
         await page.waitForSelector('[role="tabpanel"]', { timeout: 15_000 });
         await page.waitForTimeout(500);

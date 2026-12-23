@@ -11,6 +11,7 @@ import {
   normalizeMenloParkAttachmentUrl
 } from "@/lib/scraper/agendaAttachments";
 import { retryInitialNavigation } from "@/lib/scraper/navigation";
+import { waitForSite } from "@/lib/scraper/siteDelay";
 
 export const DEFAULT_MENLO_PARK_AGENDAS_URL =
   "https://www.menlopark.gov/Agendas-and-minutes";
@@ -605,6 +606,7 @@ async function waitForMenloParkPage(
   log: (message: string) => void
 ) {
   await retryInitialNavigation(async () => {
+    await waitForSite(sourceUrl);
     await page.goto(sourceUrl, {
       waitUntil: "domcontentloaded",
       timeout: 60000

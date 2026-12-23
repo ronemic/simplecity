@@ -6,7 +6,7 @@ export type MeetingWindowOptions = {
   monthsForward?: number;
 };
 
-function yearMonthInCivicTime(now: Date) {
+export function yearMonthInCivicTime(now: Date) {
   const parts = new Intl.DateTimeFormat("en-US", {
     timeZone: CIVIC_TIME_ZONE,
     year: "numeric",

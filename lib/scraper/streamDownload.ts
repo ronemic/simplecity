@@ -7,6 +7,7 @@ import { pipeline } from "node:stream/promises";
 import type { ReadableStream as NodeReadableStream } from "node:stream/web";
 import type { BrowserContext } from "playwright";
 import { fetch as undiciFetch } from "undici";
+import { waitForSite } from "@/lib/scraper/siteDelay";
 
 export const STREAM_DOWNLOAD_MAX_FILE_BYTES = 1024 * 1024 * 1024;
 export const STREAM_DOWNLOAD_MAX_TOTAL_BYTES = 4 * 1024 * 1024 * 1024;
@@ -313,6 +314,7 @@ export async function streamDownloadToTemp(
     STREAM_DOWNLOAD_PREFIX_BYTES
   );
   const tempPath = `${targetPath}.${randomUUID()}.part`;
+  await waitForSite(url);
   const controller = new AbortController();
   let abortReason: Error | null = null;
   let response: Response | null = null;

@@ -7,6 +7,7 @@ import {
 import { slugify } from "@/lib/utils/slug";
 import { filterMeetingsToWindow } from "@/lib/utils/meetingWindow";
 import { retryInitialNavigation } from "@/lib/scraper/navigation";
+import { waitForSite } from "@/lib/scraper/siteDelay";
 
 export const DEFAULT_PORTAL_URL =
   process.env.SCRAPER_BASE_URL || "https://fostercity.primegov.com/public/portal";
@@ -74,6 +75,7 @@ export async function waitForPortal(
   log?: (message: string) => void
 ) {
   await retryInitialNavigation(async () => {
+    await waitForSite(portalUrl);
     await page.goto(portalUrl, {
       waitUntil: "domcontentloaded",
       timeout: 60000
@@ -85,6 +87,7 @@ export async function waitForPortal(
 }
 
 export async function navigatePrimeGovContentPage(page: Page, url: string) {
+  await waitForSite(url);
   await page.goto(url, {
     waitUntil: "domcontentloaded",
     timeout: 60000
@@ -564,6 +567,7 @@ async function resolvePrimeGovAttachmentUrl(
   const path = kind === "document"
     ? `/api/systemdocument/GetPublicPdfDownloadUrl/${encodeURIComponent(id)}`
     : `/api/systemitemattachment/GetPublicPdfDownloadUrlV1/${encodeURIComponent(id)}`;
+  await waitForSite(origin);
   const response = await context.request.get(new URL(path, origin).toString(), { timeout: 60_000 });
   if (!response.ok()) return null;
   const value = await response.json().catch(() => null) as unknown;
@@ -678,6 +682,7 @@ async function extractPaginatedPortalMeetings(page: Page) {
       .first()
       .innerText()
       .catch(() => "");
+    await waitForSite(page.url());
     await next.click();
     await page.waitForFunction(
       (previous) =>

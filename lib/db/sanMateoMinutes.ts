@@ -14,6 +14,7 @@ import {
 } from "@/lib/sources/san-mateo-minutes";
 import type { LlmReadyMeeting } from "@/lib/types";
 import { isUpcomingMeetingDate } from "@/lib/utils/date";
+import { waitForSite } from "@/lib/scraper/siteDelay";
 
 const LOOKBACK_DAYS = 180;
 const DOCUMENT_TYPES = ["HTML Agenda", "Agenda", "Minutes", "Accessible Minutes"];
@@ -88,6 +89,7 @@ export async function attachSanMateoCouncilMinutesFromLaterAgendas(
     if (gained.length === missingMinutes.length || downloads >= MAX_DOWNLOADS_PER_RUN) break;
     let html: string;
     try {
+      await waitForSite(agenda.url);
       const response = await fetchImpl(agenda.url, {
         headers: { "User-Agent": USER_AGENT },
         signal: AbortSignal.timeout(30_000)
@@ -110,6 +112,7 @@ export async function attachSanMateoCouncilMinutesFromLaterAgendas(
 
       let text: string;
       try {
+        await waitForSite(attachment.url);
         const response = await fetchImpl(attachment.url, {
           headers: { "User-Agent": USER_AGENT },
           signal: AbortSignal.timeout(60_000)

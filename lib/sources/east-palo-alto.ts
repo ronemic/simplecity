@@ -10,6 +10,7 @@ import {
   mergeDiscoveredAgendaItemAttachments,
   type DiscoveredAgendaItemAttachments
 } from "@/lib/scraper/itemAttachments";
+import { waitForSite } from "@/lib/scraper/siteDelay";
 
 export type EastPaloAltoExtractedLink = { label: string; url: string; column: string };
 export type EastPaloAltoExtractedRow = {
@@ -448,6 +449,7 @@ async function discoverEastPaloAltoAgendaAttachments(page: Page, meeting: PrimeG
   )?.url;
   if (!agendaUrl) return { attachmentsAdded: 0, itemsWithAttachments: 0 };
 
+  await waitForSite(agendaUrl);
   await page.goto(agendaUrl, { waitUntil: "domcontentloaded", timeout: 60_000 });
   await page.evaluate("globalThis.__name = (value) => value");
   const discoveries = await page.evaluate(() => {
@@ -495,6 +497,7 @@ async function fetchOfficialPage(url: string) {
   let lastError: unknown;
   for (let attempt = 1; attempt <= 3; attempt += 1) {
     try {
+      await waitForSite(url);
       const response = await fetch(url, {
         headers: {
           "User-Agent": "Mozilla/5.0",
@@ -535,6 +538,7 @@ export async function scrapeEastPaloAltoMeetings(options: ScrapeEastPaloAltoOpti
       await page.setContent(await fetchOfficialPage(tableUrl), { waitUntil: "domcontentloaded" });
     } else {
       try {
+        await waitForSite(portalUrl);
         await page.goto(portalUrl, { waitUntil: "domcontentloaded", timeout: 60000 });
       } catch (navigationError) {
         log(`Browser navigation failed; retrying the server-rendered agenda through the request client: ${navigationError instanceof Error ? navigationError.message : String(navigationError)}`);
@@ -559,6 +563,7 @@ export async function scrapeEastPaloAltoMeetings(options: ScrapeEastPaloAltoOpti
     let historicalRows: EastPaloAltoExtractedRow[] = [];
     if (jurisdiction.meetingsUrl) {
       try {
+        await waitForSite(jurisdiction.meetingsUrl);
         await page.goto(jurisdiction.meetingsUrl, { waitUntil: "domcontentloaded", timeout: 60000 });
       } catch {
         await page.setContent(await fetchOfficialPage(jurisdiction.meetingsUrl), {

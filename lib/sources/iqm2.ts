@@ -11,6 +11,7 @@ import {
   type DiscoveredAgendaItemAttachments
 } from "@/lib/scraper/itemAttachments";
 import { retryInitialNavigation } from "@/lib/scraper/navigation";
+import { waitForSite } from "@/lib/scraper/siteDelay";
 
 const IQM2_ORIGIN = "https://sccgov.iqm2.com";
 export const DEFAULT_SANTA_CLARA_COUNTY_IQM2_URL =
@@ -177,6 +178,7 @@ export async function waitForIqm2Portal(
   log: (message: string) => void
 ) {
   await retryInitialNavigation(async () => {
+    await waitForSite(portalUrl);
     await page.goto(portalUrl, {
       // IQM2 can keep background requests open after its meeting list is ready.
       // The visible section below is the readiness signal we actually need.
@@ -196,6 +198,7 @@ async function clickVisibleSeeMoreLinks(page: Page, log: (message: string) => vo
 
   for (let index = 0; index < count; index += 1) {
     try {
+      await waitForSite(page.url());
       await links.nth(index).click({ timeout: 5000 });
       await page.waitForTimeout(1000);
       log("Clicked an IQM2 See more link.");
@@ -741,6 +744,7 @@ export async function enrichIqm2MeetingDetails(
   const page = await context.newPage();
 
   try {
+    await waitForSite(iqm2Meeting.meetingDetailsUrl);
     await page.goto(iqm2Meeting.meetingDetailsUrl, {
       waitUntil: "networkidle",
       timeout: 60000

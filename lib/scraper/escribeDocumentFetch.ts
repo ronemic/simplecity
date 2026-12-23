@@ -1,6 +1,7 @@
 import { execFile } from "node:child_process";
 import path from "node:path";
 import { promisify } from "node:util";
+import { waitForSite } from "@/lib/scraper/siteDelay";
 
 const runFile = promisify(execFile);
 
@@ -11,6 +12,7 @@ export async function fetchEscribeDocument(url: string, init?: RequestInit): Pro
     throw new Error("Only official eSCRIBE HTTPS document URLs are supported");
   }
   init?.signal?.throwIfAborted();
+  await waitForSite(target.toString());
   const { stdout } = await runFile(process.env.ESCRIBE_PYTHON || "python3", [
     path.join(process.cwd(), "scripts", "escribe_fetch.py"), target.toString()
   ], { encoding: "buffer", maxBuffer: 25 * 1024 * 1024 + 4096, timeout: 60_000,

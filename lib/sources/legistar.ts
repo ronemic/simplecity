@@ -8,7 +8,7 @@ import { isRequiredAgendaPacket, isUsableOfficialSourceText } from "@/lib/scrape
 import { cleanText, slugify } from "@/lib/utils/slug";
 import { parseMeetingDate } from "@/lib/utils/date";
 import { withEffectiveSourceMeetingStatus } from "@/lib/utils/meetingStatus";
-import { filterMeetingsToWindow, getMeetingWindow } from "@/lib/utils/meetingWindow";
+import { filterMeetingsToWindow, getMeetingWindow, yearMonthInCivicTime } from "@/lib/utils/meetingWindow";
 import { mergeDiscoveredAgendaItemAttachments } from "@/lib/scraper/itemAttachments";
 import { downloadOfficialDocumentWithRetries } from "@/lib/scraper/downloadDocuments";
 import {
@@ -17,6 +17,7 @@ import {
 } from "@/lib/scraper/streamDownload";
 import { retryInitialNavigation } from "@/lib/scraper/navigation";
 import { installLegistarHttpTransport } from "@/lib/scraper/legistarHttpTransport";
+import { waitForSite } from "@/lib/scraper/siteDelay";
 
 const DEFAULT_LEGISTAR_URL = "https://sanmateocounty.legistar.com/Calendar.aspx";
 export const LEGISTAR_MAX_OPTIONAL_DOCUMENT_BYTES = STREAM_DOWNLOAD_MAX_FILE_BYTES;
@@ -520,6 +521,7 @@ export async function waitForLegistarPortal(
   log: (message: string) => void
 ) {
   await retryInitialNavigation(async () => {
+    await waitForSite(portalUrl);
     await page.goto(portalUrl, {
       waitUntil: "networkidle",
       timeout: 60000
@@ -699,6 +701,7 @@ async function scrapeLegistarDetails(context: BrowserContext, meeting: LegistarM
   const page = await context.newPage();
 
   try {
+    await waitForSite(detailUrl);
     await page.goto(detailUrl, {
       waitUntil: "networkidle",
       timeout: 60000
@@ -888,6 +891,7 @@ async function enrichLegislationItem(context: BrowserContext, item: LegistarItem
   const page = await context.newPage();
 
   try {
+    await waitForSite(item.sourceUrl);
     await page.goto(item.sourceUrl, {
       waitUntil: "networkidle",
       timeout: 60000
@@ -1547,6 +1551,7 @@ export async function fetchLegistarApiJson<T>(url: string, options: {
   retryDelayMs?: number;
 } = {}): Promise<T> {
   return retryInitialNavigation(async () => {
+    await waitForSite(url);
     const response = await (options.fetchImpl || fetch)(url, {
       // The edge rejects our former custom scraper user-agent; use native HTTP defaults.
       headers: { Accept: "application/json" },
@@ -1807,6 +1812,102 @@ export async function scrapeLegistarApiMeetings(
   };
 }
 
+export type LegistarCalendarPeriod = "This Year" | "Last Year" | "Next Month";
+
+/**
+ * Periods the calendar must also show to cover the meeting window. Portals open
+ * on "This Month" or "This Year", and neither includes a January meeting in
+ * December. Earlier months are only read by the deep weekly refresh.
+ */
+export function additionalLegistarPeriods(
+  currentView: string | null,
+  options: { monthsBack?: number; monthsForward?: number; allVisible?: boolean },
+  now = new Date()
+): LegistarCalendarPeriod[] {
+  if (options.allVisible) return [];
+  const { month } = yearMonthInCivicTime(now);
+  const monthsBack = options.monthsBack ?? 1;
+  const showsYear = currentView === "This Year";
+  const showsAll = currentView === "All Years";
+  const periods: LegistarCalendarPeriod[] = [];
+  if (monthsBack > 1 && month - monthsBack < 1 && !showsAll) periods.push("Last Year");
+  if ((options.monthsForward ?? 1) > 0 && !showsAll && !(showsYear && month < 12)) {
+    periods.push("Next Month");
+  }
+  return periods;
+}
+
+/** Whether a month/day/year date belongs to the period the calendar should show. */
+export function legistarDateIsInPeriod(
+  dateText: string,
+  period: LegistarCalendarPeriod,
+  now = new Date()
+) {
+  const match = dateText.match(/^(\d{1,2})\/\d{1,2}\/(\d{4})$/);
+  if (!match) return false;
+  const current = yearMonthInCivicTime(now);
+  const month = Number(match[1]);
+  const year = Number(match[2]);
+  if (period === "This Year") return year === current.year;
+  if (period === "Last Year") return year === current.year - 1;
+  return year * 12 + month === current.year * 12 + current.month + 1;
+}
+
+const LEGISTAR_CALENDAR_PREFIX = "#ctl00_ContentPlaceHolder1_";
+
+async function currentLegistarCalendarView(page: Page) {
+  const input = page.locator(`${LEGISTAR_CALENDAR_PREFIX}lstYears_Input`);
+  return (await input.count()) ? (await input.inputValue()).trim() : null;
+}
+
+async function legistarCalendarGridDates(page: Page) {
+  const text = await page.locator(`${LEGISTAR_CALENDAR_PREFIX}gridCalendar`).innerText();
+  return text.match(/\b\d{1,2}\/\d{1,2}\/\d{4}\b/g) || [];
+}
+
+/**
+ * Switch the calendar to a period. The menu can already read "Next Month" while
+ * the grid still lists this month, so this returns true only once the listed
+ * dates match. A failure costs that period, never the meetings already read.
+ */
+export async function showLegistarCalendarPeriod(
+  page: Page,
+  period: LegistarCalendarPeriod,
+  log: (message: string) => void
+) {
+  try {
+    const arrow = page.locator(`${LEGISTAR_CALENDAR_PREFIX}lstYears_Arrow`);
+    if (!(await arrow.count())) throw new Error("the period menu is missing");
+    await waitForSite(page.url());
+    await arrow.click();
+    await page.locator(`${LEGISTAR_CALENDAR_PREFIX}lstYears_DropDown li`, {
+      hasText: new RegExp(`^${period}$`)
+    }).click({ timeout: 10_000 });
+    const search = page.locator(`${LEGISTAR_CALENDAR_PREFIX}btnSearch`);
+    if (await search.count()) {
+      await waitForSite(page.url());
+      await search.click();
+    }
+    await page.waitForLoadState("networkidle", { timeout: 30_000 }).catch(() => undefined);
+
+    for (let attempt = 0; attempt < 15; attempt += 1) {
+      await page.waitForTimeout(1000);
+      const dates = await legistarCalendarGridDates(page).catch(() => null);
+      if (
+        dates?.every((date) => legistarDateIsInPeriod(date, period)) &&
+        (await currentLegistarCalendarView(page)) === period
+      ) {
+        log(`Legistar calendar now shows ${period}.`);
+        return true;
+      }
+    }
+    throw new Error("the listed meetings did not change");
+  } catch (error) {
+    log(`Could not show ${period} in the Legistar calendar: ${error instanceof Error ? error.message : String(error)}`);
+    return false;
+  }
+}
+
 export async function scrapeLegistarMeetings(
   options: ScrapeLegistarOptions
 ): Promise<ScrapePortalResult> {
@@ -1836,28 +1937,24 @@ export async function scrapeLegistarMeetings(
     log("Opening Legistar portal...");
     await waitForLegistarPortal(page, portalUrl, log);
 
-    if ((options.monthsBack ?? 1) > 1 || options.allVisible) {
-      const arrow = page.locator("#ctl00_ContentPlaceHolder1_lstYears_Arrow");
-      if (await arrow.count()) {
-        await arrow.click();
-        const thisYear = page.locator("#ctl00_ContentPlaceHolder1_lstYears_DropDown li", {
-          hasText: /^This Year$/
-        });
-        if (await thisYear.count()) {
-          await thisYear.click();
-          const search = page.locator("#ctl00_ContentPlaceHolder1_btnSearch");
-          if (await search.count()) {
-            await search.click();
-          }
-          await page.waitForLoadState("networkidle", { timeout: 30_000 }).catch(() => undefined);
-          await page.waitForTimeout(1000);
-          log("Expanded Legistar from This Month to This Year before applying the date window.");
-        }
-      }
+    let calendarView = await currentLegistarCalendarView(page);
+    const deepRefresh = (options.monthsBack ?? 1) > 1 || Boolean(options.allVisible);
+    if (deepRefresh && await showLegistarCalendarPeriod(page, "This Year", log)) {
+      calendarView = "This Year";
     }
 
     log("Scraping Legistar meeting rows...");
     let meetings = await extractVisibleLegistarMeetings(page, jurisdiction);
+
+    for (const period of additionalLegistarPeriods(calendarView, options)) {
+      if (options.shouldStop?.()) break;
+      if (!await showLegistarCalendarPeriod(page, period, log)) continue;
+      const found = await extractVisibleLegistarMeetings(page, jurisdiction);
+      const known = new Set(meetings.map((meeting) => meeting.externalId));
+      const added = found.filter((meeting) => !known.has(meeting.externalId));
+      meetings = [...meetings, ...added];
+      log(`Legistar ${period} view added ${added.length} meeting(s).`);
+    }
 
     if (!options.allVisible) {
       meetings = filterMeetingsToWindow(meetings, options) as LegistarMeeting[];

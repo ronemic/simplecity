@@ -22,6 +22,7 @@ import { retryInitialNavigation } from "@/lib/scraper/navigation";
 import { createBrowserDocumentFetch } from "@/lib/scraper/browserDocumentFetch";
 import { withEscribeDocumentFallback } from "@/lib/scraper/escribeDocumentFetch";
 import { isUsableOfficialSourceText } from "@/lib/scraper/documentUsability";
+import { waitForSite } from "@/lib/scraper/siteDelay";
 
 export type EscribeMeetingLink = {
   Title?: string | null;
@@ -237,6 +238,7 @@ async function fetchPastRecords(page: Page, meetingTypes: string[]) {
     let total = 0;
 
     do {
+      await waitForSite(page.url());
       const response = await page.evaluate<EscribePastMeetingsResponse, { meetingType: string; pageNumber: number }>(
         async ({ meetingType, pageNumber }) => {
           const result = await fetch("/MeetingsCalendarView.aspx/PastMeetings", {
@@ -308,6 +310,7 @@ async function enrichHtmlAgenda(
       if (route.request().resourceType() === "document") await route.continue();
       else await route.abort();
     });
+    await waitForSite(htmlAgenda.url);
     await page.goto(htmlAgenda.url, { waitUntil: "domcontentloaded", timeout: 60_000 });
     // Some portal cards expose only a PDF even when an English HTML agenda is
     // published. The page is server-rendered; an absent .Agenda means this
@@ -412,6 +415,7 @@ async function enrichHtmlMinutes(context: BrowserContext, meeting: PrimeGovMeeti
       if (route.request().resourceType() === "document") await route.continue();
       else await route.abort();
     });
+    await waitForSite(htmlMinutes.url);
     await page.goto(htmlMinutes.url, { waitUntil: "domcontentloaded", timeout: 60_000 });
     await page.waitForSelector(".Agenda", { timeout: 30_000 });
     const text = normalizePrimeGovHtmlAgendaText(await page.locator(".Agenda").innerText());
@@ -479,6 +483,7 @@ export async function scrapeEscribeMeetings(
     log(`Starting eSCRIBE scraper for ${options.jurisdiction.slug}.`);
     log(`eSCRIBE source URL: ${portalUrl}`);
     await retryInitialNavigation(async () => {
+      await waitForSite(portalUrl);
       await page.goto(portalUrl, { waitUntil: "domcontentloaded", timeout: 60_000 });
       await page.waitForSelector("#PastMeetingTypesAccordian, .upcoming-meetings", {
         timeout: 60_000

@@ -2,6 +2,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import type { AgendaItem, PrimeGovDocument, PrimeGovMeeting } from "@/lib/types";
 import { getJurisdictionDocumentsDir } from "@/lib/scraper/downloadDocuments";
+import { waitForSite } from "@/lib/scraper/siteDelay";
 
 /**
  * Solvang's PrimeGov HTML agenda is a sequence of table rows: numbered rows
@@ -199,6 +200,7 @@ async function fetchOfficial(url: string, timeoutMs: number) {
   let failure: unknown;
   for (let attempt = 0; attempt < 3; attempt += 1) {
     try {
+      await waitForSite(url);
       const response = await fetch(url, {
         signal: AbortSignal.timeout(timeoutMs),
         headers: { "User-Agent": "Mozilla/5.0 SimpleCity civic agenda scraper" }
