@@ -1,6 +1,6 @@
 # San Francisco results the parser no longer produces
 
-Reviewed 2026-12-22, read-only. **Nothing has been changed in the production database.**
+Reviewed 2026-12-22. **Applied to the production database on 2026-12-23:** 31 results deleted, 8 corrected, 4 kept.
 
 43 saved results on published San Francisco cards are not reproduced by the current parser, before or after
 [ronemic/simplecity#56](https://github.com/ronemic/simplecity/pull/56). They come from 24 meetings between June and
@@ -84,7 +84,7 @@ minutes, sometimes only the first of several. The full saved rows are in [the pl
 node --import tsx/esm scripts/repair-san-francisco-stale-outcomes.ts
 ```
 
-This is a dry run. `--execute` applies the plan. The script compares every row and Spanish translation with its reviewed
+This is a dry run. `--execute` applies the plan; it has been applied, so both now report 39 already repaired. The script compares every row and Spanish translation with its reviewed
 copy first and writes nothing if any of them changed. Deleted and replaced rows are copied to `admin_audit_log`. Correcting a
 row can add an "outcome changed" event for people following that card.
 
