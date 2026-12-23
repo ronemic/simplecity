@@ -14,11 +14,13 @@ import { scrapeSanFranciscoMeetings } from "@/lib/sources/san-francisco";
 import {
   applySfgovMinutesActions,
   enrichSfgovAgendaItems,
+  foldRecessedSessions,
   pairSanFranciscoMeetings,
   parseSanFranciscoAgendaItems,
   parseSanFranciscoMinutesActions,
   parseSfgovMeetingDocuments,
   parseSfgovPageProps,
+  recessedMeetingDay,
   scrapeMissingSfgovMeetings,
   sfgovEventToMeeting,
   SFGOV_USER_AGENT,
@@ -580,4 +582,124 @@ test("minutes for a saved meeting add a document and leave its record alone", as
   assert.deepEqual(tables.meetings, before);
   assert.deepEqual(tables.documents.map((row) => [row.meeting_id, row.type]), [["m7", "Minutes"]]);
   assert.equal((await loadStoredSanFranciscoMeetings(supabase, jurisdiction))[0].hasMinutes, true);
+});
+
+const RECESSED_HISTORY = "12/01/2026; PASSED, ON FIRST READING.\n12/08/2026; MEETING RECESSED.\n";
+const RECESSED_AGENDA = `BOARD OF SUPERVISORS\nThursday, December 10, 2026 - 3:00 PM\nRecessed Meeting\nAGENDA\n${AGENDA_TEXT}\n${RECESSED_HISTORY}`;
+const RECESSED_MINUTES = `Recessed Meeting\nThursday, December 10, 2026 - 3:00 PM\nMEETING MINUTES - DRAFT\n${MINUTES_TEXT}`;
+const RECESSED_LABEL = "Minutes of recessed session 12/10/2026 3:00 PM";
+
+function boardMeeting(id: number, day: string, documents: Array<["Agenda" | "Minutes", string | null]>, title = "Full Board Meeting") {
+  const meeting = sfgovEventToMeeting(event(id, "Board of Supervisors", day, "15:00:00", { title }), jurisdiction, NOW)!;
+  meeting.documents = documents.map(([type, extractedText]) => ({
+    type, label: type, url: `https://www.sf.gov/documents/${id}/${type.toLowerCase()}.pdf`, extractedText
+  }));
+  return meeting;
+}
+
+const recessedSession = (minutes = RECESSED_MINUTES) =>
+  boardMeeting(60, "2026-12-10", [["Agenda", RECESSED_AGENDA], ["Minutes", minutes]], "Full Board Meeting (Recessed)");
+
+function boardLegistarMeeting() {
+  return { ...legistarMeetingWithAgenda(), externalId: "legistar:8", title: "Board of Supervisors", meetingType: "Board of Supervisors", bodyName: "Board of Supervisors", dateText: "12/8/2026", timeText: "2:00 PM" };
+}
+const storedBoardMeeting = {
+  id: "m8", hasMinutes: false, recessedMinutesLabels: [] as string[], externalId: "legistar:8",
+  meetingType: "Board of Supervisors", dateText: "12/8/2026", timeText: "2:00 PM"
+};
+
+test("only an agenda headed Recessed Meeting resumes another day's meeting", () => {
+  assert.equal(recessedMeetingDay(RECESSED_AGENDA), "2026-12-08");
+  // The history line follows a file to the next ordinary meeting.
+  assert.equal(recessedMeetingDay(`Regular Meeting\n${AGENDA_TEXT}\n${RECESSED_HISTORY}`), null);
+  assert.equal(recessedMeetingDay(`Recessed Meeting\n${AGENDA_TEXT}`), null);
+  assert.equal(recessedMeetingDay(null), null);
+});
+
+test("a recessed session gives its results to the meeting it resumes, dated by the session", () => {
+  const legistar = boardLegistarMeeting();
+  // Legistar flags the recess as a passed motion; it is not the item's result.
+  Object.assign(legistar.items![0], { action: "MEETING RECESSED", result: "Pass" });
+  assert.deepEqual(foldRecessedSessions([recessedSession()], [legistar], [], []), []);
+  assert.equal(applySfgovMinutesActions(legistar), 2);
+  assert.deepEqual(legistar.items!.map((item) => [item.action, item.recordedIn?.dateText]), [
+    ["FINALLY PASSED", "12/10/2026 3:00 PM"], ["CONTINUED AS AMENDED", "12/10/2026 3:00 PM"], [null, undefined]
+  ]);
+
+  const outcome = (item: number) => extractDecisionOutcome({
+    id: "card", source_item_id: legistar.items![item].externalId, agenda_item: legistar.items![item].title, source_url: null
+  } as unknown as Parameters<typeof extractDecisionOutcome>[0], legistar as LlmReadyMeeting);
+  assert.equal(outcome(0)?.kind, "approved");
+  assert.equal(outcome(0)?.decidedAt, "2026-12-10T23:00:00.000Z");
+  assert.equal(outcome(0)?.sourceUrl, "https://www.sf.gov/documents/60/minutes.pdf");
+  assert.equal(outcome(2), null);
+});
+
+test("a session that recessed again leads back to the first meeting", () => {
+  const first = boardMeeting(58, "2026-12-08", [["Agenda", `Regular Meeting\n${AGENDA_TEXT}`]]);
+  const second = recessedSession();
+  const third = boardMeeting(61, "2026-12-11", [["Agenda", `${RECESSED_AGENDA}12/10/2026; MEETING RECESSED.\n`], ["Minutes", ""]]);
+  assert.deepEqual(foldRecessedSessions([third, second, first], [], [], []), [first]);
+  assert.deepEqual(first.documents.map((document) => document.label), [
+    "Agenda", RECESSED_LABEL, "Minutes of recessed session 12/11/2026 3:00 PM"
+  ]);
+  // Its items come from its own agenda, with results only from the session that recorded them.
+  assert.equal(enrichSfgovAgendaItems([first]), 4);
+  assert.equal(first.items![0].action, null);
+  assert.equal(applySfgovMinutesActions(first), 2);
+  assert.equal(first.items![0].recordedIn?.dateText, "12/10/2026 3:00 PM");
+});
+
+test("a recessed session is kept or held back when the meeting it resumes is unclear", () => {
+  const session = recessedSession();
+  const otherDay = { ...storedBoardMeeting, dateText: "12/1/2026" };
+  const otherBody = { ...storedBoardMeeting, meetingType: "Rules Committee" };
+  assert.deepEqual(foldRecessedSessions([session], [], [otherDay, otherBody], []), [session]);
+
+  const logs: string[] = [];
+  const unread = boardMeeting(60, "2026-12-10", [["Agenda", null]], "Full Board Meeting (Recessed)");
+  assert.deepEqual(foldRecessedSessions([unread], [], [storedBoardMeeting], [], (line) => logs.push(line)), []);
+  assert.match(logs[0], /Held back/);
+});
+
+test("a recessed session's minutes must name its own day", () => {
+  for (const minutes of [MINUTES_TEXT, RECESSED_MINUTES.replace("Thursday, December 10", "Tuesday, December 8")]) {
+    const legistar = boardLegistarMeeting();
+    foldRecessedSessions([recessedSession(minutes)], [legistar], [], []);
+    assert.equal(applySfgovMinutesActions(legistar), 0);
+  }
+});
+
+test("a saved meeting gains a recessed session's minutes once, apart from its own", async () => {
+  const raw = boardLegistarMeeting();
+  const tables: Record<string, Array<Record<string, unknown>>> = {
+    meetings: [{
+      id: "m8", jurisdiction_slug: "san-francisco", external_id: "legistar:8", title: "Board of Supervisors",
+      meeting_type: "Board of Supervisors", date_text: "12/8/2026", time_text: "2:00 PM", status: "Past",
+      meeting_datetime: new Date().toISOString(), raw
+    }],
+    documents: []
+  };
+  const before = structuredClone(tables.meetings);
+  const supabase = fakeSupabase(tables);
+
+  // Its own minutes, found in the same run, share the entry: a meeting is reconciled once per run.
+  const own = { ...raw, documents: [sfgovMinutes(`Meeting Minutes\nTuesday, December 8, 2026\n`)] };
+  const found = [{ meetingId: "m8", meeting: own }];
+  assert.deepEqual(
+    foldRecessedSessions([recessedSession()], [], await loadStoredSanFranciscoMeetings(supabase, jurisdiction), found), []
+  );
+  assert.deepEqual(found.map(({ meeting }) => meeting.documents.map((document) => document.label)), [["Minutes", RECESSED_LABEL]]);
+
+  own.documents.shift();
+  const [gained] = await attachSfgovMinutesToSavedMeetings(supabase, jurisdiction, found);
+  assert.equal(gained.items![0].recordedIn?.dateText, "12/10/2026 3:00 PM");
+  assert.deepEqual(tables.meetings, before);
+  assert.deepEqual(tables.documents.map((row) => [row.meeting_id, row.label]), [["m8", RECESSED_LABEL]]);
+
+  const stored = await loadStoredSanFranciscoMeetings(supabase, jurisdiction);
+  assert.deepEqual([stored[0].hasMinutes, stored[0].recessedMinutesLabels], [false, [RECESSED_LABEL]]);
+  const again: typeof found = [];
+  assert.deepEqual(foldRecessedSessions([recessedSession()], [], stored, again), []);
+  assert.deepEqual(again, []);
 });

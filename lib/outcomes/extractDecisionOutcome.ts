@@ -1409,7 +1409,7 @@ export function extractDecisionOutcome(
   const minutesDocument =
     minutesMatch?.document || officialMinutesDocuments(meeting)[0] || null;
   const sourceUrl =
-    minutesDocument?.url || meeting.meetingDetailsUrl || item.sourceUrl || meeting.sourceUrl || "";
+    item.recordedIn?.sourceUrl || minutesDocument?.url || meeting.meetingDetailsUrl || item.sourceUrl || meeting.sourceUrl || "";
   if (!sourceUrl) return null;
 
   const summary = officialSummary(item, canonical);
@@ -1449,7 +1449,7 @@ export function extractDecisionOutcome(
     kind: canonical.kind,
     headline: canonical.headline,
     summary,
-    decidedAt: meetingDecisionDate(meeting),
+    decidedAt: item.recordedIn ? parseMeetingDate(item.recordedIn.dateText) : meetingDecisionDate(meeting),
     vote: extractVoteDetail(sourceText),
     nextStep: canonical.nextStep,
     sourceUrl,
