@@ -7,7 +7,7 @@ import { CARD_STATUSES } from "@/lib/cardStatus";
 import type { LlmReadyMeeting, MeetingStatus, SimpleCityCardTranslation, SimpleCitySummary } from "@/lib/types";
 import { untranslatedEnglishCardFields } from "@/lib/i18n/untranslatedEnglish";
 import { getCommentDeadlineInfo } from "@/lib/utils/commentDeadline";
-import { areLikelySameAgendaItem } from "@/lib/utils/agendaItemIdentity";
+import { areLikelySameAgendaItem, canonicalAgendaNumber } from "@/lib/utils/agendaItemIdentity";
 import { resolveCardSourceItemId } from "@/lib/utils/cardSourceIdentity";
 import { uniqueSourceItemIds } from "@/lib/utils/sourceItemIdentity";
 import { extractMeetingWideParticipationContext } from "@/lib/scraper/agendaItemContext";
@@ -629,6 +629,16 @@ function cardItemGroundingText(card: z.infer<typeof CardSchema>) {
   ].filter(Boolean).join(" ");
 }
 
+/** Comment instructions often tell people to name the item: "write 'agenda item 8.C' in the subject". */
+function namesOwnAgendaItem(value: string, agendaNumber: string | null | undefined, itemText: string) {
+  const number = value.match(/^(?:agenda\s+)?item\s+(?:no\.?\s*|number\s+|#\s*)?([\w.-]+?)\.?$/i)?.[1];
+  if (!number) return false;
+  if (canonicalAgendaNumber(number) === canonicalAgendaNumber(agendaNumber)) return true;
+  // A bare "8" could be any number in the text; "8.C" can only be an agenda number.
+  return /\d/.test(number) && /[a-z]/i.test(number) &&
+    new RegExp(`(?:^|\\s)${number.replace(/[.-]/g, "\\$&")}(?=[.):\\s]|$)`, "i").test(itemText);
+}
+
 type CardParticipation = Pick<z.infer<typeof CardSchema>, "commentWindow" | "howToAct">;
 
 /** Blanks each participation field that `isUnverified` picks from the English card. */
@@ -760,7 +770,9 @@ function buildMeetingSourceText(meeting: LlmReadyMeeting) {
 const WEEKDAYS = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
 /** "the day prior to the Board meeting", "the Friday before the hearing", "one business day before each meeting" */
 const DEADLINE_BEFORE_MEETING_PATTERN = new RegExp(
-  `\\b(?:(business|working)\\s+)?(day|${WEEKDAYS.join("|")})\\s+(?:immediately\\s+)?` +
+  // "The second business day before" is another day than this works out.
+  `(?<!\\b(?:second|third|fourth|fifth|\\d+(?:st|nd|rd|th))\\s+(?:business\\s+|working\\s+)?)` +
+    `\\b(?:(business|working)\\s+)?(day|${WEEKDAYS.join("|")})\\s+(?:immediately\\s+)?` +
     "(?:before|prior\\s+to|preceding|in\\s+advance\\s+of)\\s+(?:(?:the|each|a|any|this)\\s+)?" +
     "(?:[\\w'’]+\\s+){0,3}?(?:meeting|hearing)s?\\b",
   "gi"
@@ -1005,10 +1017,8 @@ export function validateSimpleCitySummary(
       }
       const reportIssue = (issue: SummaryValidationIssue) =>
         options.onIssue?.(sourceItemId ? { sourceItemId, ...issue } : issue);
-      const canonicalAgendaItem = canonicalizeAgendaItemLabel(
-        card.agendaItem,
-        options.sourceIdentityForCard?.(sourceItemId, card.agendaItem) || null
-      );
+      const sourceIdentity = options.sourceIdentityForCard?.(sourceItemId, card.agendaItem) || null;
+      const canonicalAgendaItem = canonicalizeAgendaItemLabel(card.agendaItem, sourceIdentity);
       if (canonicalAgendaItem.changed) {
         reportIssue({
           agendaItem: card.agendaItem.slice(0, 120),
@@ -1082,7 +1092,9 @@ export function validateSimpleCitySummary(
       const unverifiedParticipationValues = (text: string) =>
         participationGroundingSource && text !== MISSING_SOURCE_VALUE
           ? extractGroundableValues(text).filter(
-              (value) => !isGroundedValue(value, participationGroundingSource)
+              (value) =>
+                !isGroundedValue(value, participationGroundingSource) &&
+                !namesOwnAgendaItem(value, sourceIdentity?.agendaNumber, groundingSourceText)
             )
           : [];
       const isUnverifiedParticipation = (text: string) =>

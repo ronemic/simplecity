@@ -226,6 +226,7 @@ test("accepts deadlines each jurisdiction states relative to its meeting", () =>
     ["December 14, 2026", "Written comments are due by noon on the Friday before the meeting.", "12:00 PM on December 4, 2026"],
     ["December 15, 2026", "Comments must be emailed by 5:00 PM on the day prior to the Board meeting.", "5:00 PM on December 13, 2026"],
     ["December 15, 2026", "Comments must be emailed by 5:00 PM on the day prior to the Board meeting.", "4:00 PM on December 14, 2026"],
+    ["December 15, 2026", "Email comments by 5:00 PM on the second business day before the meeting.", "5:00 PM on December 14, 2026"],
     ["December 14, 2026", "Agendas are posted 72 hours prior to the meeting.", "5:00 PM on December 13, 2026"]
   ];
   for (const [meetingDate, instruction, deadline] of rejected) {
@@ -1262,6 +1263,31 @@ test("removes an ungrounded contact detail in both languages and keeps the card"
   const removed = issues.filter((issue) => issue.value?.includes("clerk@example.com"));
   assert.equal(removed.length, 1);
   assert.equal(removed[0].outcome, "warning");
+});
+
+test("instructions to name the item in a comment are kept", () => {
+  const submit = (instruction: string, agendaNumber: string, rowText: string) => {
+    const meeting = itemScopedMeeting();
+    Object.assign(meeting.items![0], { agendaNumber, rowText });
+    const missing = "Not listed in the source document.";
+    const result = validateSimpleCitySummary(
+      {
+        ...baseSummary,
+        cards: [groundedCard({
+          sourceItemId: "item-parks",
+          howToAct: { attend: missing, email: instruction, submitComment: missing }
+        })]
+      },
+      validationOptionsForMeeting(meeting)
+    );
+    return result.cards[0].howToAct.email;
+  };
+  const instruction = "Write 'agenda item 8.C' in the subject line.";
+  const text = "The park maintenance contract costs $100.";
+  assert.equal(submit(instruction, "8.C", text), instruction);
+  // Redwood City prints the number only in the item's text.
+  assert.equal(submit(instruction, "4", `8.C. ${text}`), instruction);
+  assert.equal(submit(instruction, "9.A", text), "Not listed in the source document.");
 });
 
 test("an unsupported fact in the summary still rejects the card", () => {
