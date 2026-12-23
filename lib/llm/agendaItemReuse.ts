@@ -97,6 +97,8 @@ export function agendaItemInputHash(meeting: LlmReadyMeeting, item: AgendaItem) 
 const LINK_COLUMN = "(?:action details|not available|not applicable|video|media|audio)";
 const LINK_COLUMNS_ONLY = new RegExp(`^(?:\\s|${LINK_COLUMN})*$`, "i");
 const TRAILING_LINK_COLUMNS = new RegExp(`^(Item context: .*?)(?:\\s+${LINK_COLUMN})+$`, "im");
+/** Santa Clara County adds the moment in the video to each item's link. */
+const VIDEO_POSITION = /\bMediaPosition=[\d.]*/gi;
 const MARKED_AGENDA_RESULT = "Official marked-agenda result:";
 
 /**
@@ -148,7 +150,8 @@ function onlyPostMeetingDetailsChanged(
   // the rest of the request is still the same.
   const savedText = card.model_input_text;
   if (!savedText || savedHash !== itemTextInputHash(meeting, savedText)) return false;
-  const comparable = (text: string) => text.replace(TRAILING_LINK_COLUMNS, "$1");
+  const comparable = (text: string) =>
+    text.replace(TRAILING_LINK_COLUMNS, "$1").replace(VIDEO_POSITION, "");
   return [item, beforeResult].some(
     (candidate) => candidate &&
       comparable(formatAgendaItemContexts([candidate])) === comparable(savedText)

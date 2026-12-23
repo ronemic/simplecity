@@ -166,6 +166,11 @@ test("a card is not written again when only the result was posted", () => {
       after: { action: "ADOPTED", result: "Pass", rowText: `260123 1 5. Resolution ${title} ADOPTED Pass Action details Video` }
     },
     {
+      source: "Santa Clara County linked the item to its place in the video",
+      before: { rowText: title, sourceUrl: "https://sccgov.iqm2.com/Citizens/Detail_LegiFile.aspx?MeetingID=18036&MediaPosition=&ID=130288" },
+      after: { sourceUrl: "https://sccgov.iqm2.com/Citizens/Detail_LegiFile.aspx?MeetingID=18036&MediaPosition=1614.515&ID=130288" }
+    },
+    {
       source: "Santa Barbara County API",
       before: { action: null, result: null, rowText: `5 | 26-00123 | ${title}` },
       after: {
