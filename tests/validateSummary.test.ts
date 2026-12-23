@@ -178,6 +178,61 @@ test("accepts an explicitly day-prior comment deadline derived from the meeting 
   assert.equal(result.cards.length, 1, JSON.stringify(issues));
 });
 
+test("accepts deadlines each jurisdiction states relative to its meeting", () => {
+  const closes = (meetingDate: string, instruction: string, deadline: string) => {
+    const meeting = itemScopedMeeting();
+    meeting.dateText = meetingDate;
+    meeting.llmInputText = [
+      "Current agenda and meeting-wide participation context:",
+      instruction,
+      "Current meeting agenda items (use each block only for its named item):",
+      meeting.llmInputText
+    ].join("\n");
+    const result = validateSimpleCitySummary(
+      {
+        ...baseSummary,
+        cards: [groundedCard({
+          sourceItemId: "item-parks",
+          commentWindow: { opens: "Not listed in the source document.", closes: deadline }
+        })]
+      },
+      validationOptionsForMeeting(meeting)
+    );
+    assert.equal(result.cards.length, 1, instruction);
+    return result.cards[0].commentWindow.closes;
+  };
+  const accepted: Array<[string, string, string]> = [
+    // Santa Barbara County Board of Supervisors
+    ["December 15, 2026", "Comments must be emailed by 5:00 PM on the day prior to the Board meeting.", "5:00 PM on December 14, 2026"],
+    // Santa Barbara County Planning Commission
+    ["December 9, 2026", "Submit comments by 12:00 noon on the Monday before the Planning Commission hearing.", "12:00 PM on December 7, 2026"],
+    // Solvang
+    ["December 14, 2026", "Written comments are due by noon on the Friday before the meeting.", "12:00 PM on December 11, 2026"],
+    // San Mateo
+    ["December 7, 2026", "Send comments by 4:00pm on the Friday preceding each Council meeting.", "4:00 PM on December 4, 2026"],
+    ["December 7, 2026", "Send comments by 4 p.m. the day in advance of the meeting.", "4:00 PM on December 6, 2026"],
+    // Mountain View
+    ["December 8, 2026", "Email comments by 5:00 PM the day before each meeting.", "5:00 PM on December 7, 2026"],
+    // The business day before a Monday meeting is a Friday.
+    ["December 14, 2026", "Email comments by 5:00 PM one business day before the meeting.", "5:00 PM on December 11, 2026"]
+  ];
+  for (const [meetingDate, instruction, deadline] of accepted) {
+    assert.equal(closes(meetingDate, instruction, deadline), deadline, instruction);
+  }
+
+  const missing = "Not listed in the source document.";
+  const rejected: Array<[string, string, string]> = [
+    // The wrong Friday, the wrong day and the wrong time.
+    ["December 14, 2026", "Written comments are due by noon on the Friday before the meeting.", "12:00 PM on December 4, 2026"],
+    ["December 15, 2026", "Comments must be emailed by 5:00 PM on the day prior to the Board meeting.", "5:00 PM on December 13, 2026"],
+    ["December 15, 2026", "Comments must be emailed by 5:00 PM on the day prior to the Board meeting.", "4:00 PM on December 14, 2026"],
+    ["December 14, 2026", "Agendas are posted 72 hours prior to the meeting.", "5:00 PM on December 13, 2026"]
+  ];
+  for (const [meetingDate, instruction, deadline] of rejected) {
+    assert.equal(closes(meetingDate, instruction, deadline), missing, `${instruction} ${deadline}`);
+  }
+});
+
 test("does not use a derived comment deadline to ground item claims", () => {
   const meeting = itemScopedMeeting();
   meeting.dateText = "August 11, 2026";
@@ -1143,28 +1198,87 @@ test("drops a Spanish translation when its point count does not match English", 
   assert.equal(result.translations?.es?.cards[0], null);
 });
 
-test("drops cards with ungrounded contact details", () => {
+test("removes an ungrounded contact detail in both languages and keeps the card", () => {
+  const issues: Array<{ reason: string; value?: string; outcome?: string }> = [];
+  const missing = "Not listed in the source document.";
   const result = validateSimpleCitySummary(
     {
       ...baseSummary,
       cards: [
         groundedCard({
+          commentWindow: { opens: missing, closes: "5:00 PM on June 12, 2026" },
           howToAct: {
             attend: "Attend the meeting at 7:00 PM.",
-            email: "Email comments to clerk@example.com.",
-            submitComment: "Not listed in the source document."
+            email: "Email comments to clerk@example.com by June 12, 2026.",
+            submitComment: missing
           }
         })
-      ]
+      ],
+      translations: {
+        es: {
+          cards: [
+            {
+              agendaItem: "Punto 4 - Aprobación del contrato",
+              whatIsHappening: ["El concejo considerará un contrato de $100 para mantener parques."],
+              whyItMatters: "El contrato afecta el mantenimiento de los parques.",
+              whoItAffects: ["usuarios del parque"],
+              status: "Upcoming vote",
+              commentWindow: {
+                opens: "No indicado en el documento fuente.",
+                closes: "5:00 PM del 12 de junio de 2026"
+              },
+              howToAct: {
+                attend: "Asista a la reunión a las 7:00 PM.",
+                email: "Envíe comentarios a clerk@example.com antes del 12 de junio de 2026.",
+                submitComment: "No indicado en el documento fuente."
+              }
+            }
+          ]
+        }
+      }
     },
     {
       fallbackSource: "https://city.example/agendas/4",
       allowedSourceUrls: ["https://city.example/agendas/4"],
-      sourceText: "Item 4 - Contract approval. The council will consider a $100 contract at 7:00 PM."
+      sourceText: "Item 4 - Contract approval. The council will consider a $100 contract at 7:00 PM.",
+      onIssue: (issue) => issues.push(issue)
     }
   );
 
+  assert.equal(result.cards.length, 1);
+  assert.deepEqual(result.cards[0].howToAct, {
+    attend: "Attend the meeting at 7:00 PM.",
+    email: missing,
+    submitComment: missing
+  });
+  // The deadline must not come back from the email text that was removed.
+  assert.equal(result.cards[0].commentWindow.closes, missing);
+
+  const spanish = result.translations?.es?.cards[0];
+  assert.equal(spanish?.howToAct.attend, "Asista a la reunión a las 7:00 PM.");
+  assert.equal(spanish?.howToAct.email, "No indicado en el documento fuente.");
+  assert.equal(spanish?.commentWindow.closes, "No indicado en el documento fuente.");
+
+  const removed = issues.filter((issue) => issue.value?.includes("clerk@example.com"));
+  assert.equal(removed.length, 1);
+  assert.equal(removed[0].outcome, "warning");
+});
+
+test("an unsupported fact in the summary still rejects the card", () => {
+  const issues: Array<{ value?: string; outcome?: string }> = [];
+  const result = validateSimpleCitySummary(
+    {
+      ...baseSummary,
+      cards: [groundedCard({ whatIsHappening: ["The council will consider a $900 contract."] })]
+    },
+    {
+      fallbackSource: "https://city.example/agendas/4",
+      sourceText: "Item 4 - Contract approval. The council will consider a $100 contract at 7:00 PM.",
+      onIssue: (issue) => issues.push(issue)
+    }
+  );
   assert.equal(result.cards.length, 0);
+  assert.ok(issues.some((issue) => issue.value === "$900" && issue.outcome === "reject"));
 });
 
 test("drops historical outcome statuses from upcoming meeting cards", () => {
