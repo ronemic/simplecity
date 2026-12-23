@@ -14,7 +14,7 @@ import {
 import { translateAndUpsertDecisionOutcomes } from "@/lib/db/upsertDecisionOutcomeTranslations";
 import { hasTranslationProvider } from "@/lib/llm/translate";
 import { findGuardedAgendaItemMatch } from "@/lib/outcomes/extractDecisionOutcome";
-import { uniqueSourceItemIds } from "@/lib/utils/sourceItemIdentity";
+import { resultsComeOnlyFromOwnItem, uniqueSourceItemIds } from "@/lib/utils/sourceItemIdentity";
 
 const OUTCOME_CARD_COLUMNS = "id,source_item_id,agenda_item,source_url,created_at,is_published";
 const LEGACY_OUTCOME_CARD_COLUMNS = "id,agenda_item,source_url,created_at,is_published";
@@ -212,6 +212,7 @@ function cardHasOfficialResult(
   }
   const sourceItemId = String(card.source_item_id || "").trim();
   if (sourceItemId && uniqueSourceItemIds(resultItems).has(sourceItemId)) return true;
+  if (resultsComeOnlyFromOwnItem(meeting)) return false;
 
   const sourceItem = sourceItemId && uniqueSourceItemIds(meeting.items || []).has(sourceItemId)
     ? (meeting.items || []).find((item) => item.externalId === sourceItemId)

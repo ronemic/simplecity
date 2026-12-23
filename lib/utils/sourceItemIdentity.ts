@@ -1,4 +1,4 @@
-import type { AgendaItem } from "@/lib/types";
+import type { AgendaItem, PrimeGovDocument, PrimeGovMeeting } from "@/lib/types";
 
 export function uniqueSourceItemIds(items: AgendaItem[]) {
   const counts = new Map<string, number>();
@@ -14,3 +14,19 @@ export function uniqueSourceItemIds(items: AgendaItem[]) {
 
 /** Agenda items read from an sf.gov agenda PDF rather than from Legistar. */
 export const SFGOV_ITEM_ID_PREFIX = "sfgov-item-";
+export const SFGOV_ORIGIN = "https://www.sf.gov";
+
+export function isSfgovMinutes(document: Pick<PrimeGovDocument, "type" | "url">) {
+  return document.type === "Minutes" && document.url?.startsWith(`${SFGOV_ORIGIN}/`);
+}
+
+/**
+ * San Francisco minutes name items by file number and never by agenda number.
+ * Their actions are copied onto the items beforehand, so a card's own item is
+ * the only place its result can come from: searching the text or comparing
+ * titles would return another item's motion.
+ */
+export function resultsComeOnlyFromOwnItem(meeting: Pick<PrimeGovMeeting, "items" | "documents">) {
+  return Boolean(meeting.items?.some((item) => item.externalId?.startsWith(SFGOV_ITEM_ID_PREFIX))) ||
+    meeting.documents.some(isSfgovMinutes);
+}

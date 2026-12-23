@@ -1,4 +1,4 @@
-import type { ScrapePortalResult } from "@/lib/types";
+import type { SavedMeetingMinutes, ScrapePortalResult } from "@/lib/types";
 import { scrapeLegistarMeetings, type ScrapeLegistarOptions } from "@/lib/sources/legistar";
 import { scrapeMissingSfgovMeetings, type StoredMeetingSlot } from "@/lib/sources/sfgov";
 
@@ -8,7 +8,8 @@ function errorMessage(error: unknown) {
 
 /**
  * Legistar is San Francisco's main source. sf.gov only fills in Board and
- * committee meetings that neither Legistar nor the saved Legistar records have.
+ * committee meetings that neither Legistar nor the saved Legistar records have,
+ * and minutes those meetings lack.
  */
 export async function scrapeSanFranciscoMeetings(
   options: ScrapeLegistarOptions & {
@@ -33,14 +34,17 @@ export async function scrapeSanFranciscoMeetings(
   }
 
   const meetings = [...(legistar?.meetings || [])];
+  let savedMeetingMinutes: SavedMeetingMinutes[] = [];
   try {
     const storedMeetings = await options.loadStoredMeetings?.() || [];
-    meetings.push(...await sources.scrapeMissingSfgovMeetings({
+    const sfgov = await sources.scrapeMissingSfgovMeetings({
       ...options,
       log,
       legistarMeetings: legistar?.meetings || [],
       storedMeetings
-    }));
+    });
+    meetings.push(...sfgov.missing);
+    savedMeetingMinutes = sfgov.savedMeetingMinutes;
   } catch (error) {
     errors.push(`San Francisco sf.gov source failed: ${errorMessage(error)}`);
   }
@@ -55,6 +59,7 @@ export async function scrapeSanFranciscoMeetings(
     currentAndUpcomingCount: upcoming,
     archivedCount: meetings.length - upcoming,
     meetings,
-    errors
+    errors,
+    savedMeetingMinutes
   };
 }
