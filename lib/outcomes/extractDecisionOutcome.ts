@@ -354,6 +354,12 @@ function isCommitteeMeeting(meeting: Pick<LlmReadyMeeting, "title">) {
   return /\bcommittee\b/i.test(meeting.title);
 }
 
+function committeeActionNextStep(meeting: Pick<LlmReadyMeeting, "jurisdictionSlug">) {
+  return meeting.jurisdictionSlug === "san-francisco"
+    ? "This was a committee action, not final approval by the Board of Supervisors."
+    : "This was a committee action, not final approval by the next legislative body.";
+}
+
 function isSantaBarbaraPlanningCommission(
   meeting: Pick<LlmReadyMeeting, "jurisdictionSlug" | "title" | "meetingType">
 ) {
@@ -478,6 +484,25 @@ export function interpretOfficialAction(
     };
   }
 
+  // "Pass" says the motion passed. A passed motion to disapprove or file an item
+  // did not approve it.
+  if (!failed && /^disapproved\b/.test(lowerAction)) {
+    return {
+      kind: "rejected",
+      canonicalStatus: "rejected",
+      headline: "Disapproved",
+      nextStep: isCommitteeMeeting(meeting) ? committeeActionNextStep(meeting) : null
+    };
+  }
+  if (!failed && /^(?:received\s+and\s+)?filed\b/.test(lowerAction)) {
+    return {
+      kind: "other",
+      canonicalStatus: "recorded",
+      headline: /^received/.test(lowerAction) ? "Received and filed" : "Filed",
+      nextStep: null
+    };
+  }
+
   if (
     /\b(?:amend(?:ed|ment|ments)?|continued|postponed|tabled|deferred|referred)\b/.test(
       lowerSource
@@ -499,10 +524,7 @@ export function interpretOfficialAction(
         kind: "amended",
         canonicalStatus: "amended",
         headline: "Amended in committee",
-        nextStep:
-          meeting.jurisdictionSlug === "san-francisco"
-            ? "This was a committee action, not final approval by the Board of Supervisors."
-            : "This was a committee action, not final approval by the next legislative body."
+        nextStep: committeeActionNextStep(meeting)
       };
     }
     if (kind === "approved") {
@@ -510,10 +532,7 @@ export function interpretOfficialAction(
         kind: "other",
         canonicalStatus: "committee_action",
         headline: "Committee motion passed",
-        nextStep:
-          meeting.jurisdictionSlug === "san-francisco"
-            ? "This was a committee action, not final approval by the Board of Supervisors."
-            : "This was a committee action, not final approval by the next legislative body."
+        nextStep: committeeActionNextStep(meeting)
       };
     }
   }

@@ -1,4 +1,5 @@
 import type { LlmReadyMeeting, SimpleCitySummary } from "@/lib/types";
+import { canSummarizeAgendaItem } from "@/lib/llm/agendaItemCoverage";
 import {
   extractMeetingWideParticipationContext,
   formatAgendaItemContexts,
@@ -11,6 +12,7 @@ import {
   fetchLlmResponse,
   getLlmProvidersForInput,
   hasConfiguredLlmProvider,
+  isLlmProcessBudgetExceededError,
   LlmProcessBudgetExceededError,
   LLM_OPTIONAL_REQUEST_TIMEOUT_MS,
   LLM_REQUEST_TIMEOUT_MS,
@@ -18,10 +20,15 @@ import {
   providerSpecificRequestFields,
   type LlmProvider
 } from "./provider";
-import { buildSimpleCityUserPrompt, SIMPLECITY_SYSTEM_PROMPT } from "./prompts";
+import {
+  buildSimpleCityUserPrompt,
+  SIMPLECITY_REPAIR_SYSTEM_PROMPT,
+  SIMPLECITY_SYSTEM_PROMPT
+} from "./prompts";
 import { stripPageFurniture } from "./pageFurniture";
 import { applyMeetingTopicPolicy } from "./topicPolicy";
 import { applyClosedSessionStatusPolicy } from "./closedSessionPolicy";
+import { applyOfficialStatusPolicy } from "./officialStatusPolicy";
 import {
   parseAndValidateSummary,
   parsePossiblyWrappedJson,
@@ -76,7 +83,10 @@ function withoutPageFurniture(meeting: LlmReadyMeeting): LlmReadyMeeting {
   return llmInputText === meeting.llmInputText ? meeting : { ...meeting, llmInputText };
 }
 
-const MAX_TOPIC_VALIDATION_PROMPT_CHARS = 60_000;
+// Ten cards fit the reply limit, and this much text keeps the request short enough
+// for the first-choice provider.
+const MAX_TOPIC_VALIDATION_PROMPT_CHARS = 14_000;
+const MAX_TOPIC_VALIDATION_CARDS = 10;
 export const MAX_AGENDA_ITEM_BATCH_CHARS = 12_000;
 export const MAX_AGENDA_ITEMS_PER_BATCH = 5;
 
@@ -87,7 +97,7 @@ export function buildAgendaItemSummaryBatches(meeting: LlmReadyMeeting): LlmRead
   // them crowd out the actual agenda-item evidence or recreate a large request.
   const meetingWideContext = extractMeetingWideParticipationContext(meeting.llmInputText).slice(0, 3500);
   const batchIntroduction =
-    "Generate cards only for the official items in this batch. Do not create cards for neighboring or omitted items.";
+    "Generate cards only for the official items in this batch. Do not create cards for neighboring or omitted items. Write exactly one card per item block. Do not write grouped or meeting-wide cards.";
   const sharedContextBlock = meetingWideContext
     ? [
         MEETING_WIDE_CONTEXT_HEADING,
@@ -297,7 +307,7 @@ function buildRegenerationGuidance(meeting: LlmReadyMeeting, result: SummaryRequ
 The previous response could not be fully used:
 ${issueSummary}
 
-Re-check the raw agenda text item by item. Include every non-routine, source-supported item with public impact. Also include transparency routine items when the source gives enough detail for residents to verify the record or understand participation, such as consequential minutes approvals, grouped consent-calendar summaries, agenda changes, public-comment instructions, meaningful staff updates, decision-making appointments, listed closed-session topics, relevant proclamations, cancellations, continuances, special meeting notices, and named ceremonial adjournments.
+Re-check the raw agenda text item by item. Write one card for each non-routine, source-supported item with public impact. Also include transparency routine items when the source gives enough detail for residents to verify the record or understand participation, such as consequential minutes approvals, agenda changes, public-comment instructions, meaningful staff updates, decision-making appointments, listed closed-session topics, relevant proclamations, cancellations, continuances, special meeting notices, and named ceremonial adjournments.
 
 Keep the strict grounding rules: use only exact values visible in the provided text, write "Not listed in the source document." when a detail is missing, and use one of the official source URLs from the meeting metadata. If the source text is partial, noisy, row-only, or truncated, keep the card only when the core item is visible and set confidence to "medium" or "low". If there truly are no non-routine or transparency-worthy source-supported items, return an empty cards array.`;
 }
@@ -420,7 +430,7 @@ ${sourceContext}`;
       model: provider.model,
       ...providerSpecificRequestFields(provider),
       messages: [
-        { role: "system", content: SIMPLECITY_SYSTEM_PROMPT },
+        { role: "system", content: SIMPLECITY_REPAIR_SYSTEM_PROMPT },
         { role: "user", content: repairPrompt }
       ],
       temperature: 0,
@@ -473,7 +483,7 @@ async function requestTargetedCardRepairsWithFallback(
   options: GenerateSummaryOptions
 ) {
   const providers = getRotatedSummaryProviders([
-    SIMPLECITY_SYSTEM_PROMPT,
+    SIMPLECITY_REPAIR_SYSTEM_PROMPT,
     meeting.llmInputText,
     JSON.stringify(rejectedCards),
     JSON.stringify(issues)
@@ -730,9 +740,10 @@ async function requestTopicValidationWithFallback(
   throw lastError instanceof Error ? lastError : new Error("Unknown topic verification error");
 }
 
+/** Topics are checked once for the whole meeting, not once per summary batch. */
 async function verifySummaryTopics(
   meeting: LlmReadyMeeting,
-  result: SummaryRequestResult,
+  result: { summary: SimpleCitySummary; raw: unknown },
   options: GenerateSummaryOptions
 ) {
   const candidates = topicValidationCandidates(meeting, result.summary);
@@ -749,7 +760,11 @@ async function verifySummaryTopics(
   let currentLength = 0;
   for (const candidate of candidates) {
     const candidateLength = candidate.context.length + 500;
-    if (currentBatch.length > 0 && currentLength + candidateLength > MAX_TOPIC_VALIDATION_PROMPT_CHARS) {
+    if (
+      currentBatch.length > 0 &&
+      (currentLength + candidateLength > MAX_TOPIC_VALIDATION_PROMPT_CHARS ||
+        currentBatch.length >= MAX_TOPIC_VALIDATION_CARDS)
+    ) {
       batches.push(currentBatch);
       currentBatch = [];
       currentLength = 0;
@@ -759,13 +774,27 @@ async function verifySummaryTopics(
   }
   if (currentBatch.length > 0) batches.push(currentBatch);
 
-  const topicResults = [];
-  for (const batch of batches) {
+  const topicResults: Array<Awaited<ReturnType<typeof requestTopicValidationWithFallback>>> = [];
+  for (const [index, batch] of batches.entries()) {
     if (options.signal?.aborted || options.shouldStop?.()) {
-      throw summaryStopError(options);
+      options.log?.(
+        `Stopped topic verification for ${meeting.title} after ${index} of ${batches.length} request(s); the remaining cards keep their generated topics.`
+      );
+      break;
     }
-    topicResults.push(await requestTopicValidationWithFallback(batch, options));
+    try {
+      topicResults.push(await requestTopicValidationWithFallback(batch, options));
+    } catch (error) {
+      options.log?.(
+        `Topic/status verification failed for ${batch.length} card(s) in ${meeting.title}; keeping the validated summary: ${
+          error instanceof Error ? error.message : "Unknown topic verification error"
+        }`
+      );
+      // Groq does not use this budget, so only a refused request means it is needed.
+      if (isLlmProcessBudgetExceededError(error)) break;
+    }
   }
+  if (topicResults.length === 0) return { summary: result.summary, raw: result.raw };
   const verified = topicResults.flatMap((topicResult) => topicResult.verified);
   const raw =
     result.raw && typeof result.raw === "object" && !Array.isArray(result.raw)
@@ -779,22 +808,6 @@ async function verifySummaryTopics(
     summary: applyTopicValidation(result.summary, verified),
     raw
   };
-}
-
-async function verifySummaryTopicsSafely(
-  meeting: LlmReadyMeeting,
-  result: SummaryRequestResult,
-  options: GenerateSummaryOptions
-) {
-  try {
-    return await verifySummaryTopics(meeting, result, options);
-  } catch (error) {
-    const message = error instanceof Error ? error.message : "Unknown topic verification error";
-    options.log?.(
-      `Topic/status verification failed for ${meeting.title}; keeping the validated summary: ${message}`
-    );
-    return { summary: result.summary, raw: result.raw };
-  }
 }
 
 async function requestSummaryWithFallback(
@@ -872,7 +885,7 @@ async function generateSummaryForInput(
       options.log?.(
         `Finished LLM summary for ${meeting.title}: ${finalResult.summary.cards.length} cards.`
       );
-      return await verifySummaryTopicsSafely(meeting, finalResult, options);
+      return { summary: finalResult.summary, raw: finalResult.raw };
     } catch (error) {
       lastError = error;
       const message = error instanceof Error ? error.message : "Unknown LLM error";
@@ -905,7 +918,7 @@ async function generateSummaryForInput(
     options.log?.(
       `Using best validated LLM summary for ${meeting.title} after retry errors: ${bestResult.summary.cards.length} cards.`
     );
-    return await verifySummaryTopicsSafely(meeting, bestResult, options);
+    return { summary: bestResult.summary, raw: bestResult.raw };
   }
 
   throw lastError instanceof Error ? lastError : new Error("Unknown LLM error");
@@ -957,6 +970,10 @@ function combineBatchSummaries(
       simplecityItemBatches: results.map((result) => result.raw)
     }
   };
+}
+
+function applyStatusPolicies(meeting: LlmReadyMeeting, summary: SimpleCitySummary) {
+  return applyClosedSessionStatusPolicy(meeting, applyOfficialStatusPolicy(meeting, summary));
 }
 
 export async function runSummaryBatchesSequentially<T>(
@@ -1022,14 +1039,42 @@ export async function generateSummaryForMeeting(
     ...options,
     requestGroup: options.requestGroup || meeting.id
   };
+  const conflictingItems = (meeting.items || []).filter((item) => !canSummarizeAgendaItem(item));
+  if (conflictingItems.length > 0) {
+    options.log?.(
+      `Not requesting summaries for ${conflictingItems.length} agenda item(s) in ${meeting.title} whose official titles conflict.`
+    );
+    meeting = { ...meeting, items: (meeting.items || []).filter(canSummarizeAgendaItem) };
+    if (meeting.items?.length === 0) {
+      return {
+        summary: {
+          meetingSummary: {
+            title: meeting.title,
+            date: meeting.dateText || "Not listed in the source document.",
+            status: meeting.status,
+            oneSentenceSummary: "Official agenda items are listed without a detailed summary."
+          },
+          cards: []
+        },
+        raw: {
+          skipped: true,
+          reason: "agenda_item_sources_conflict"
+        }
+      };
+    }
+  }
   options.log?.(`Starting LLM summary for ${meeting.title}.`);
   const batches = buildAgendaItemSummaryBatches(meeting);
 
   if (batches.length === 1 && batches[0] === meeting) {
-    const result = await generateSummaryForInput(meeting, options);
+    const result = await verifySummaryTopics(
+      meeting,
+      await generateSummaryForInput(meeting, options),
+      options
+    );
     return {
       ...result,
-      summary: applyClosedSessionStatusPolicy(meeting, applyMeetingTopicPolicy(meeting, result.summary))
+      summary: applyStatusPolicies(meeting, applyMeetingTopicPolicy(meeting, result.summary))
     };
   }
 
@@ -1069,12 +1114,13 @@ export async function generateSummaryForMeeting(
       : new Error(`Pipeline deadline reached before an LLM batch completed for ${meeting.title}.`);
   }
 
-  const combined = combineBatchSummaries(results);
+  const summarized = combineBatchSummaries(results);
   options.log?.(
-    `Finished agenda-item batches for ${meeting.title}: ${results.length}/${batches.length} batches succeeded and produced ${combined.summary.cards.length} cards.`
+    `Finished agenda-item batches for ${meeting.title}: ${results.length}/${batches.length} batches succeeded and produced ${summarized.summary.cards.length} cards.`
   );
+  const combined = await verifySummaryTopics(meeting, summarized, options);
   return {
     ...combined,
-    summary: applyClosedSessionStatusPolicy(meeting, applyMeetingTopicPolicy(meeting, combined.summary))
+    summary: applyStatusPolicies(meeting, applyMeetingTopicPolicy(meeting, combined.summary))
   };
 }

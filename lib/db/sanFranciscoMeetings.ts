@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { JurisdictionConfig } from "@/lib/config/jurisdictions";
 import { readAllPages } from "@/lib/db/readAllPages";
+import { agendaItemInputHash, withAgendaItemInputHash } from "@/lib/llm/agendaItemReuse";
 import { loadStoredMeetingsWithDocuments, storeAttachedDocuments } from "@/lib/db/storedMeetingDocuments";
 import { extractPdfTextForMeetings } from "@/lib/scraper/pdfText";
 import {
@@ -11,7 +12,7 @@ import {
   SFGOV_MEETING_ID_PREFIX,
   type StoredMeetingSlot
 } from "@/lib/sources/sfgov";
-import type { LlmReadyMeeting, PrimeGovMeeting, SavedMeetingMinutes } from "@/lib/types";
+import type { LlmReadyMeeting, SavedMeetingMinutes } from "@/lib/types";
 import { SFGOV_ITEM_ID_PREFIX } from "@/lib/utils/sourceItemIdentity";
 
 type StoredMeeting = StoredMeetingSlot & { id: string };
@@ -19,7 +20,17 @@ const MINUTES_TYPES = ["Minutes", "Accessible Minutes"];
 // sf.gov is read one month back; this only has to reach further than that.
 const SAVED_MINUTES_LOOKBACK_DAYS = 75;
 
-type StoredCard = { id: string; meeting_id: string; source_item_id: string };
+type StoredCard = {
+  id: string;
+  meeting_id: string;
+  source_item_id: string;
+  model_input_text?: string | null;
+  raw_llm_json?: unknown;
+};
+
+function comparableTitle(title: string | null) {
+  return (title || "").slice(0, 400).toLowerCase().replace(/[^a-z0-9]+/g, "");
+}
 
 export async function loadStoredSanFranciscoMeetings(
   supabase: SupabaseClient,
@@ -76,7 +87,7 @@ export async function loadStoredSanFranciscoMeetings(
 export async function adoptLegistarIdentities(
   supabase: SupabaseClient,
   jurisdiction: JurisdictionConfig,
-  scraped: PrimeGovMeeting[],
+  scraped: LlmReadyMeeting[],
   options: { log?: (message: string) => void } = {}
 ) {
   const fromLegistar = scraped.filter(
@@ -106,7 +117,7 @@ export async function adoptLegistarIdentities(
   const cards = await readAllPages<StoredCard>((from, to) =>
     supabase
       .from("summary_cards")
-      .select("id,meeting_id,source_item_id")
+      .select("id,meeting_id,source_item_id,model_input_text,raw_llm_json")
       .eq("jurisdiction_slug", jurisdiction.slug)
       .like("source_item_id", `${SFGOV_ITEM_ID_PREFIX}%`)
       .order("id")
@@ -122,9 +133,20 @@ export async function adoptLegistarIdentities(
       (item) => item.fileNumber === fileNumber && !item.externalId.startsWith(SFGOV_ITEM_ID_PREFIX)
     );
     if (!fileNumber || items.length !== 1) continue;
+    // The item's id is part of what decides whether a card is up to date. Without
+    // this, every card handed over would be summarized again for the same item.
+    const savedTitle = card.model_input_text?.match(/^Official title: (.*)$/m)?.[1];
+    const sameItem = Boolean(
+      meeting && savedTitle && comparableTitle(savedTitle) === comparableTitle(items[0].title)
+    );
     const { error } = await supabase
       .from("summary_cards")
-      .update({ source_item_id: items[0].externalId })
+      .update({
+        source_item_id: items[0].externalId,
+        ...(meeting && sameItem
+          ? { raw_llm_json: withAgendaItemInputHash(card.raw_llm_json, agendaItemInputHash(meeting, items[0])) }
+          : {})
+      })
       .eq("id", card.id);
     if (error) throw new Error(`Failed to hand an sf.gov card over to Legistar: ${error.message}`);
     updatedCards += 1;

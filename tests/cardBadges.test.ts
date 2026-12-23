@@ -7,7 +7,9 @@ import {
   statusSummary
 } from "../components/SummaryCard";
 import { t } from "../lib/i18n";
-import type { SummaryCardRow } from "../lib/types";
+import { decisionOutcomeTranslationFingerprint } from "../lib/db/translationFingerprint";
+import { applyDecisionOutcomeTranslation } from "../lib/i18n/decisionOutcome";
+import type { DecisionOutcome, SummaryCardRow } from "../lib/types";
 
 test("official-source fallback cards are identified without affecting normal summaries", () => {
   assert.equal(
@@ -140,7 +142,63 @@ test("an attached result takes precedence over the awaiting-result state", () =>
     summary: "The council approved the item."
   } as const;
 
-  assert.equal(statusSummary(card, "en", outcome).label, "Vote scheduled Jul 15");
+  assert.equal(statusSummary(card, "en", outcome).label, "Passed");
+  assert.equal(statusSummary(card, "es", outcome).label, "Aprobada");
+});
+
+test("a referred item has the same badge in English and Spanish", () => {
+  const card = {
+    status: "Under discussion",
+    meetings: { status: "Past", date_text: "Jul 15, 2026", meeting_datetime: null }
+  } as SummaryCardRow;
+  const outcome = {
+    kind: "continued" as const,
+    headline: "Referred",
+    summary: "The committee referred this item to staff.",
+    vote: null,
+    next_step: null
+  };
+  const spanish = applyDecisionOutcomeTranslation(outcome, {
+    headline: "Derivado",
+    summary: "El comité derivó este punto al personal.",
+    vote: null,
+    next_step: null,
+    source_fingerprint: decisionOutcomeTranslationFingerprint(outcome)
+  });
+  assert.equal(spanish.headline, "Derivado");
+  assert.equal(statusSummary(card, "en", outcome).label, "Other action");
+  assert.equal(statusSummary(card, "es", spanish).label, "Otra acción");
+});
+
+test("the status badge never contradicts a recorded result", () => {
+  const label = (
+    status: string,
+    kind: DecisionOutcome["kind"],
+    headline: string,
+    locale: "en" | "es" = "en",
+    meetingStatus = "Past"
+  ) =>
+    statusSummary(
+      {
+        status,
+        meetings: { status: meetingStatus, date_text: "Jul 15, 2026", meeting_datetime: null }
+      } as SummaryCardRow,
+      locale,
+      { kind, headline } as DecisionOutcome
+    ).label;
+
+  assert.equal(label("Upcoming vote", "continued", "Continued to July 28"), "Tabled");
+  assert.equal(label("Under discussion", "rejected", "Motion failed"), "Rejected");
+  assert.equal(label("Passed", "other", "Recommended for approval"), "Result recorded");
+  assert.equal(label("Passed", "other", "Recomendado para aprobación", "es"), "Resultado registrado");
+  assert.equal(label("Passed", "amended", "Amended in committee"), "Amended");
+  assert.equal(label("Under discussion", "continued", "Referred"), "Other action");
+  // Statuses that claim nothing about the vote stay as they are.
+  assert.equal(label("Information only", "approved", "Approved"), "Info only");
+  assert.equal(label("Routine approval", "approved", "Approved"), "Routine approval");
+  assert.equal(label("Passed", "approved", "Approved"), "Passed");
+  // A rescheduled meeting is open again.
+  assert.equal(label("Upcoming vote", "approved", "Approved", "en", "Upcoming"), "Vote scheduled Jul 15");
 });
 
 test("upcoming and non-decision cards are not marked as awaiting a result", () => {

@@ -589,6 +589,7 @@ function cardInsertRow(
     sourceInputHash?: string;
     /** Set only on official-source fallback cards; see fallbackSummaryAttempts. */
     fallbackAttempts?: number;
+    fallbackRejection?: string;
   }
 ) {
   // A card whose body is entirely the "not listed in the source document"
@@ -634,7 +635,8 @@ function cardInsertRow(
     admin_notes: options.adminNotes,
     raw_llm_json: withFallbackSummaryAttempts(
       withAgendaItemInputHash(rawLlmJson, options.sourceInputHash),
-      options.fallbackAttempts
+      options.fallbackAttempts,
+      options.fallbackRejection
     )
   });
 }
@@ -1358,6 +1360,7 @@ export async function replaceSummaryCardsForMeeting(
     agendaItems?: readonly AgendaItem[];
     itemInputHashes?: ReadonlyMap<string, string>;
     itemFallbackAttempts?: ReadonlyMap<string, number>;
+    itemFallbackRejections?: ReadonlyMap<string, string>;
   } = {}
 ) {
   const sourceItemIdAvailable = await supportsSourceItemId(supabase);
@@ -1461,6 +1464,7 @@ export async function replaceSummaryCardsForMeeting(
       modelInputText: cardModelInputText(card, options.agendaItems, modelInputAvailable),
       sourceInputHash: options.itemInputHashes?.get(card.sourceItemId || ""),
       fallbackAttempts: options.itemFallbackAttempts?.get(card.sourceItemId || ""),
+      fallbackRejection: options.itemFallbackRejections?.get(card.sourceItemId || ""),
       isPublished:
         typeof preserved?.is_published === "boolean" ? preserved.is_published : true,
       isFeatured:
@@ -1518,6 +1522,7 @@ export async function appendSummaryCardsForMeeting(
     agendaItems?: readonly AgendaItem[];
     itemInputHashes?: ReadonlyMap<string, string>;
     itemFallbackAttempts?: ReadonlyMap<string, number>;
+    itemFallbackRejections?: ReadonlyMap<string, string>;
     preserveMeetingTranslation?: boolean;
     /**
      * The run never reached the model (budget, rate limit or deadline), so its
@@ -1742,6 +1747,7 @@ export async function appendSummaryCardsForMeeting(
         modelInputText: cardModelInputText(entry.card, options.agendaItems, modelInputAvailable),
         sourceInputHash: options.itemInputHashes?.get(entry.card.sourceItemId || ""),
         fallbackAttempts: options.itemFallbackAttempts?.get(entry.card.sourceItemId || ""),
+        fallbackRejection: options.itemFallbackRejections?.get(entry.card.sourceItemId || ""),
         isPublished: existing.is_published ?? true,
         isFeatured: existing.is_featured ?? false,
         adminNotes: existing.admin_notes || null
@@ -1773,6 +1779,7 @@ export async function appendSummaryCardsForMeeting(
           modelInputText: cardModelInputText(card, options.agendaItems, modelInputAvailable),
           sourceInputHash: options.itemInputHashes?.get(card.sourceItemId || ""),
       fallbackAttempts: options.itemFallbackAttempts?.get(card.sourceItemId || ""),
+      fallbackRejection: options.itemFallbackRejections?.get(card.sourceItemId || ""),
           isPublished: true,
           isFeatured: false,
           adminNotes: null

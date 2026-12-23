@@ -19,19 +19,32 @@ const FAILED_RESULT_PATTERN =
 const NO_ACTION_RESULT_PATTERN = /^\s*no action(?: taken)?\b/i;
 /**
  * Legistar records a continuance as action "CONTINUED" with result "Pass": the
- * motion to continue passed, not the item. "Referred" is left out because a
- * referral with a passing vote is an ordinary action on the item.
+ * motion to continue passed, not the item.
  */
 const CONTINUED_ACTION_PATTERN = /^\s*(?:continued|postponed|tabled|deferred)\b/i;
 /** San Francisco flags "MEETING RECESSED" as "Pass"; the item was not voted on. */
 const MEETING_RECESSED_ACTION_PATTERN = /^\s*meeting\s+recessed\b/i;
+/**
+ * "DISAPPROVED | Pass" means the motion to turn the item down passed, and
+ * "REFERRED | Pass" or "FILED | Pass" that the body sent the item elsewhere or
+ * closed it. "Pass" describes the motion; none of these approved the item.
+ */
+const DISAPPROVED_ACTION_PATTERN = /^\s*disapproved\b/i;
+const NOT_DECIDED_ACTION_PATTERN =
+  /^\s*(?:(?:re-?)?referred|(?:(?:heard|received)\s+and\s+)?filed)\b/i;
 
 export type OfficialItemAction = {
   action?: string | null;
   result?: string | null;
 };
 
-export type OfficialItemSignal = "withdrawn" | "continued" | "approved" | "failed" | "no_action";
+export type OfficialItemSignal =
+  | "withdrawn"
+  | "continued"
+  | "approved"
+  | "failed"
+  | "no_action"
+  | "not_decided";
 
 export function officialItemStatusSignal(
   official: OfficialItemAction
@@ -53,8 +66,9 @@ export function officialItemStatusSignal(
   }
   if (FAILED_RESULT_PATTERN.test(result)) return "failed";
   if (NO_ACTION_RESULT_PATTERN.test(result)) return "no_action";
+  if (DISAPPROVED_ACTION_PATTERN.test(action)) return "failed";
   if (APPROVED_RESULT_PATTERN.test(result) || /\bmotion passed\b/i.test(action)) {
-    return "approved";
+    return NOT_DECIDED_ACTION_PATTERN.test(action) ? "not_decided" : "approved";
   }
   return null;
 }
@@ -74,9 +88,9 @@ export const ACTED_ON_CARD_STATUSES = new Set<string>([
  * The status a card should carry given the official record. Returns null when the
  * record shows nothing decided, leaving the normal pending statuses in place.
  *
- * "failed" and "no action" both map to Information only: the fixed status list
- * has no defeated state, and Information only is the only member that does not
- * imply the item is still pending or that it succeeded.
+ * "failed", "no action" and "not decided" all map to Information only: the fixed
+ * status list has no defeated or referred state, and Information only is the only
+ * member that does not imply the item is still pending or that it succeeded.
  */
 export function cardStatusForOfficialItem(official: OfficialItemAction): CardStatus | null {
   switch (officialItemStatusSignal(official)) {
@@ -88,10 +102,28 @@ export function cardStatusForOfficialItem(official: OfficialItemAction): CardSta
       return "Passed";
     case "failed":
     case "no_action":
+    case "not_decided":
       return "Information only";
     default:
       return null;
   }
+}
+
+/**
+ * The card's own status, corrected where the official record contradicts it. A
+ * result only counts once the meeting is over: a marked agenda can carry
+ * action-like text before anyone has voted.
+ */
+export function correctedCardStatus(
+  status: string,
+  official: OfficialItemAction,
+  meetingStatus?: string | null
+): string {
+  const recorded = cardStatusForOfficialItem(official);
+  if (!recorded) return status;
+  if (recorded === "Cancelled") return ACTED_ON_CARD_STATUSES.has(status) ? recorded : status;
+  if (meetingStatus !== "Past") return status;
+  return PENDING_CARD_STATUSES.has(status) || status === "Passed" ? recorded : status;
 }
 
 const CLOSED_SESSION_SECTION = /\bclosed session\b/i;

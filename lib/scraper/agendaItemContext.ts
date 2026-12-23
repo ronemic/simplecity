@@ -5,6 +5,7 @@ import {
   areLikelySameAgendaItem,
   canonicalAgendaNumber
 } from "@/lib/utils/agendaItemIdentity";
+import { isAgendaGroupHeadingText } from "@/lib/utils/agendaItemStructure";
 import { uniqueSourceItemIds } from "@/lib/utils/sourceItemIdentity";
 
 const AGENDA_NUMBER_SOURCE = "[A-Za-z]?\\d{1,2}(?:\\.\\d{1,3})?";
@@ -380,7 +381,7 @@ export function extractAgendaItemsFromText(meeting: PrimeGovMeeting, text: strin
       externalId: `${meeting.externalId || slugify(meeting.title)}-item-${slugify(agendaNumber)}`,
       fileNumber: null,
       agendaNumber,
-      itemType: sectionTitle,
+      itemType: isAgendaGroupHeadingText(title) ? "Section Heading" : sectionTitle,
       title,
       action,
       result: null,
@@ -397,6 +398,53 @@ export function extractAgendaItemsFromText(meeting: PrimeGovMeeting, text: strin
   return [...items, ...unnumberedAgendaItems(meeting, agendaText, staffReports, items)];
 }
 
+const MIN_TITLE_PREFIX_CHARS = 12;
+const CUT_OFF_TITLE =
+  /(?:\b(?:a|an|the|and|or|of|to|for|with|by|in|on|at|from|adopt|approve|consider|receive|chapter)|\([^)]*)$/i;
+
+/** "Consider", "Consider and make a" and "Senate Bill 9 (SB" stop mid-sentence. */
+function isCutOffTitle(title: string) {
+  return CUT_OFF_TITLE.test(title.trim());
+}
+
+/** Ignores what sources add around one title: "BOS-2026-135 : ", "(ID# 131290)", spacing. */
+function comparableItemTitle(title: string) {
+  return title
+    .normalize("NFKD")
+    .replace(/^\s*[A-Z]{2,6}-\d{2,4}-\d{1,5}\s*:\s*/, "")
+    .replace(/\(\s*ID\s*#\s*[\w-]+\s*\)/gi, " ")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "");
+}
+
+/**
+ * Whether two titles already filed under the same agenda number are one item.
+ * Sharing the number is what makes a shortened title enough here, so this rule
+ * must not be used to match items that only have similar titles.
+ */
+function titlesShareNumberedItem(left: string, right: string) {
+  if (areLikelySameAgendaItem(left, right)) return true;
+  const [shorter, longer] = [left, right]
+    .map((title) => ({ title, text: comparableItemTitle(title) }))
+    .sort((a, b) => a.text.length - b.text.length);
+  if (!shorter.text || !longer.text.startsWith(shorter.text)) return false;
+  return shorter.text === longer.text ||
+    shorter.text.length >= MIN_TITLE_PREFIX_CHARS ||
+    isCutOffTitle(shorter.title);
+}
+
+/**
+ * Completes a cut-off title from the other source. Titles that already matched
+ * keep their wording: changing it would pay for a new summary of the same item.
+ */
+function mergedItemTitle(prior: string | null, next: string | null) {
+  if (!prior || !next) return prior || next;
+  return isCutOffTitle(prior) && !areLikelySameAgendaItem(prior, next) &&
+    comparableItemTitle(next).length > comparableItemTitle(prior).length
+    ? next
+    : prior;
+}
+
 export function mergeAgendaItems(existing: AgendaItem[] = [], extracted: AgendaItem[] = []) {
   const merged = new Map<string, AgendaItem>();
   for (const item of [...existing, ...extracted]) {
@@ -406,7 +454,10 @@ export function mergeAgendaItems(existing: AgendaItem[] = [], extracted: AgendaI
       merged.set(key, item);
       continue;
     }
-    if (prior.title && item.title && !areLikelySameAgendaItem(prior.title, item.title)) {
+    if (prior.title && item.title && !titlesShareNumberedItem(prior.title, item.title)) {
+      // Some agendas number their headings separately from the items under them,
+      // so a heading can hold the same number as a real item without a conflict.
+      if (item.itemType === "Section Heading") continue;
       merged.set(key, {
         ...prior,
         extractionError: `Conflicting agenda titles for ${key}: "${prior.title}" / "${item.title}"`
@@ -424,7 +475,7 @@ export function mergeAgendaItems(existing: AgendaItem[] = [], extracted: AgendaI
     );
     merged.set(key, {
       ...prior,
-      title: prior.title || item.title,
+      title: mergedItemTitle(prior.title, item.title),
       action: prior.action || item.action,
       result: prior.result || item.result,
       rowText: prior.rowText.length >= item.rowText.length ? prior.rowText : item.rowText,

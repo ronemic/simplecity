@@ -18,31 +18,12 @@ import {
   isClosedSessionAgendaItem
 } from "@/lib/utils/officialItemStatus";
 import { isStructuralAgendaHeading } from "@/lib/utils/agendaItemStructure";
+import {
+  officialSourceFallbackExplanation,
+  type OfficialSourceFallbackReason
+} from "@/lib/utils/summaryFallback";
 
 type SummaryResult = { summary: SimpleCitySummary; raw: unknown };
-
-export type OfficialSourceFallbackReason =
-  | "validation_failed"
-  | "generation_failed"
-  | "summary_omitted";
-
-const FALLBACK_EXPLANATIONS: Record<OfficialSourceFallbackReason, string> = {
-  validation_failed:
-    "SimpleCity could not verify a generated summary for this item. The official agenda text is shown instead.",
-  generation_failed:
-    "SimpleCity could not generate a summary for this item. The official agenda text is shown instead.",
-  summary_omitted:
-    "This item was omitted from the generated summary. The official agenda text is shown instead."
-};
-
-const FALLBACK_EXPLANATIONS_ES: Record<OfficialSourceFallbackReason, string> = {
-  validation_failed:
-    "SimpleCity no pudo verificar un resumen generado para este punto. En su lugar, se muestra el texto de la agenda oficial.",
-  generation_failed:
-    "SimpleCity no pudo generar un resumen para este punto. En su lugar, se muestra el texto de la agenda oficial.",
-  summary_omitted:
-    "Este punto se omitió del resumen generado. En su lugar, se muestra el texto de la agenda oficial."
-};
 
 const ROUTINE_ITEM = /^(?:call to order(?: and roll call)?|roll call|pledge of allegiance|invocation|opening remarks?|approv(?:al of|e|ing) (?:the )?(?:agenda|order of business|minutes)|public comments?|open forum|oral communications?|staff reports?|committee reports?|commission reports?|future agenda items?|announcements?|adjournment)(?:\b|\s*[-:])/i;
 const DECISION_ACTION = /\b(?:approve|adopt|authorize|award|appoint|select|deny|amend|continue|recommend|provide direction|public hearing|application|permit|subdivision|variance|appeal)\b/i;
@@ -58,6 +39,8 @@ export function isRoutineAgendaItem(item: AgendaItem) {
   const section = String(item.itemType || "").trim();
   return section === "Section Heading" || isStructuralAgendaHeading(item) ||
     ROUTINE_ITEM.test(label) ||
+    // Foster City titles its public comment period only "PUBLIC".
+    /^public$/i.test(label) ||
     (ROUTINE_ITEM.test(section) && label === section);
 }
 
@@ -67,6 +50,14 @@ export function agendaItemsRequiringCards(meeting: Pick<LlmReadyMeeting, "items"
   return items.filter(
     (item) => stableIds.has(item.externalId) && !isRoutineAgendaItem(item)
   );
+}
+
+/**
+ * The checker rejects every card written for an item whose sources disagree, so
+ * asking for one only spends tokens.
+ */
+export function canSummarizeAgendaItem(item: Pick<AgendaItem, "extractionError">) {
+  return !item.extractionError;
 }
 
 export function uncoveredAgendaItems(
@@ -133,7 +124,7 @@ function fallbackCard(
     sourceItemId: item.externalId,
     agendaItem: title,
     whatIsHappening: [title],
-    whyItMatters: FALLBACK_EXPLANATIONS[reason],
+    whyItMatters: officialSourceFallbackExplanation(reason, "en"),
     whoItAffects: ["Not listed in the source document."],
     categoryTags: categoryTagsForMeeting(
       meeting,
@@ -164,7 +155,7 @@ function fallbackTranslation(
   return {
     agendaItem: card.agendaItem,
     whatIsHappening: [card.agendaItem],
-    whyItMatters: FALLBACK_EXPLANATIONS_ES[reason],
+    whyItMatters: officialSourceFallbackExplanation(reason, "es"),
     whoItAffects: ["No indicado en el documento fuente."],
     status: card.status,
     commentWindow: {
@@ -208,36 +199,47 @@ export function officialSourceFallbackSummary(
   };
 }
 
-function hasValidationRejection(raw: unknown) {
+/**
+ * Which items had a card rejected, and why. Some rejected cards cannot be tied to
+ * an item, so any uncovered item may be the one they were written for.
+ */
+function validationRejections(raw: unknown) {
+  const reasonsByItem = new Map<string, Set<string>>();
+  let unattributed = false;
   const seen = new Set<unknown>();
 
-  function visit(value: unknown, depth: number): boolean {
-    if (!value || typeof value !== "object" || depth > 12 || seen.has(value)) return false;
+  function visit(value: unknown, depth: number) {
+    if (!value || typeof value !== "object" || depth > 12 || seen.has(value)) return;
     seen.add(value);
-
-    if (Array.isArray(value)) return value.some((entry) => visit(entry, depth + 1));
+    if (Array.isArray(value)) {
+      for (const entry of value) visit(entry, depth + 1);
+      return;
+    }
 
     const record = value as Record<string, unknown>;
     const validation = record.simplecityValidation;
     if (validation && typeof validation === "object" && !Array.isArray(validation)) {
       const issues = (validation as { issues?: unknown }).issues;
-      if (
-        Array.isArray(issues) &&
-        issues.some(
-          (issue) =>
-            issue &&
-            typeof issue === "object" &&
-            (issue as { outcome?: unknown }).outcome !== "warning"
-        )
-      ) {
-        return true;
+      for (const issue of Array.isArray(issues) ? issues : []) {
+        if (!issue || typeof issue !== "object" || issue.outcome === "warning") continue;
+        if (typeof issue.sourceItemId !== "string") {
+          unattributed = true;
+          continue;
+        }
+        const reasons = reasonsByItem.get(issue.sourceItemId) || new Set<string>();
+        reasons.add(String(issue.reason || ""));
+        reasonsByItem.set(issue.sourceItemId, reasons);
       }
     }
-
-    return Object.values(record).some((entry) => visit(entry, depth + 1));
+    for (const entry of Object.values(record)) visit(entry, depth + 1);
   }
 
-  return visit(raw, 0);
+  visit(raw, 0);
+  return {
+    affects: (item: AgendaItem) => unattributed || reasonsByItem.has(item.externalId),
+    reason: (item: AgendaItem) =>
+      [...(reasonsByItem.get(item.externalId) || [])].sort().join(" | ")
+  };
 }
 
 function appendSummary(target: SimpleCitySummary, addition: SimpleCitySummary) {
@@ -285,6 +287,20 @@ export async function completeAgendaItemCoverage(
   const retriedItemIds: string[] = [];
   const validationFailedItemIds = new Set<string>();
   const generationFailedItemIds = new Set<string>();
+  const rejectionByItemId = new Map<string, string>();
+  /** Rejected twice in a row for the same reason; another request would only repeat it. */
+  const settledItemIds = new Set<string>();
+
+  const recordRejections = (raw: unknown, items: AgendaItem[]) => {
+    const rejections = validationRejections(raw);
+    for (const item of items) {
+      if (rejections.affects(item)) validationFailedItemIds.add(item.externalId);
+      const reason = rejections.reason(item);
+      if (!reason) continue;
+      if (rejectionByItemId.get(item.externalId) === reason) settledItemIds.add(item.externalId);
+      rejectionByItemId.set(item.externalId, reason);
+    }
+  };
 
   const recordRetry = async (items: AgendaItem[]) => {
     if (!options.generate || items.length === 0) return false;
@@ -294,9 +310,7 @@ export async function completeAgendaItemCoverage(
     try {
       const retry = await options.generate(agendaItemRetryMeeting(meeting, items));
       retryRaw.push(retry.raw);
-      if (hasValidationRejection(retry.raw)) {
-        for (const item of items) validationFailedItemIds.add(item.externalId);
-      }
+      recordRejections(retry.raw, items);
       summary = appendSummary(summary, retry.summary);
       return true;
     } catch (error) {
@@ -310,13 +324,11 @@ export async function completeAgendaItemCoverage(
     }
   };
 
-  const uncovered = uncoveredAgendaItems(meeting, summary);
+  const uncovered = uncoveredAgendaItems(meeting, summary).filter(canSummarizeAgendaItem);
   if (options.initialGenerationFailed) {
     for (const item of uncovered) generationFailedItemIds.add(item.externalId);
   }
-  if (initial && hasValidationRejection(initial.raw)) {
-    for (const item of uncovered) validationFailedItemIds.add(item.externalId);
-  }
+  if (initial) recordRejections(initial.raw, uncovered);
   if (options.generate && uncovered.length > 0) {
     // Recover all missing items as one logical request. generateSummaryForMeeting
     // will split this meeting into bounded source-size batches when necessary. This
@@ -332,7 +344,11 @@ export async function completeAgendaItemCoverage(
     // exhausted budget, or the pipeline deadline. Small-batch retries against the
     // same generator would fail the same way, so skip them and publish the
     // official-source fallback instead of spending more requests.
-    const remaining = recovered ? uncoveredAgendaItems(meeting, summary) : [];
+    const remaining = recovered
+      ? uncoveredAgendaItems(meeting, summary).filter(
+          (item) => canSummarizeAgendaItem(item) && !settledItemIds.has(item.externalId)
+        )
+      : [];
     const recoveryBatches = Array.from(
       { length: Math.min(4, Math.ceil(remaining.length / 3)) },
       (_, index) => remaining.slice(index * 3, index * 3 + 3)
@@ -344,6 +360,7 @@ export async function completeAgendaItemCoverage(
 
   const missing = uncoveredAgendaItems(meeting, summary);
   const fallbackReasonForItem = (item: AgendaItem): OfficialSourceFallbackReason => {
+    if (!canSummarizeAgendaItem(item)) return "source_conflict";
     // A failed request for this item is direct evidence; the validation flag
     // is inferred from the whole meeting's response. Budget-blocked items were
     // being published as "could not verify" when nothing had been generated.
@@ -372,6 +389,15 @@ export async function completeAgendaItemCoverage(
     },
     fallbackItemIds: missing.map((item) => item.externalId),
     fallbackReasons,
+    /** Why the card of each item labelled "validation_failed" was rejected. */
+    fallbackRejections: new Map(
+      missing.flatMap((item) => {
+        const rejection = rejectionByItemId.get(item.externalId);
+        return rejection && fallbackReasons[item.externalId] === "validation_failed"
+          ? [[item.externalId, rejection] as const]
+          : [];
+      })
+    ),
     retriedItemIds,
     retryErrors
   };

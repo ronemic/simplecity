@@ -94,7 +94,7 @@ test("a withdrawn item cannot be published as an upcoming vote", () => {
   assert.ok(issues.some((reason) => /withdrawn/i.test(reason)), issues.join(" | "));
 });
 
-test("an item with a recorded result cannot be published as still pending", () => {
+test("a pending status on an item with a recorded result is corrected without a repair request", () => {
   const items = [
     agendaItem({
       externalId: "item-2",
@@ -111,7 +111,8 @@ test("an item with a recorded result cannot be published as still pending", () =
     options
   );
 
-  assert.equal(result.cards.length, 0);
+  assert.equal(result.cards.length, 1);
+  assert.equal(result.cards[0].status, "Passed");
   assert.ok(issues.some((reason) => /recorded result/i.test(reason)), issues.join(" | "));
 });
 

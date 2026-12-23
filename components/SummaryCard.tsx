@@ -35,7 +35,9 @@ import { dateKeyFromDate } from "@/lib/utils/calendarGrid";
 import { cn } from "@/lib/utils/cn";
 import { categoryLabel, type Locale, statusLabel, t } from "@/lib/i18n";
 import { cardPreviewText, cardSummaryPoints } from "@/lib/utils/cardShare";
+import { outcomeLabel } from "@/lib/cardEvents";
 import { isAwaitingDecisionResult } from "@/lib/utils/decisionResultFilter";
+import { PENDING_CARD_STATUSES } from "@/lib/utils/officialItemStatus";
 import { SantaBarbaraInterestButton } from "@/components/SantaBarbaraInterestButton";
 import { latestIsoTimestamp, SANTA_BARBARA_INTEREST_JURISDICTION } from "@/lib/interests/santaBarbara";
 import { isSantaBarbaraPlanningCard } from "@/lib/utils/santaBarbaraBody";
@@ -72,6 +74,12 @@ export function officialSourceFallbackInfo(
         label: "Punto omitido del resumen"
       };
     }
+    if (reason === "source_conflict") {
+      return {
+        reason,
+        label: "Las fuentes oficiales no coinciden"
+      };
+    }
     return {
       reason,
       label: "Resumen no disponible"
@@ -94,6 +102,12 @@ export function officialSourceFallbackInfo(
     return {
       reason,
       label: "Item omitted from summary"
+    };
+  }
+  if (reason === "source_conflict") {
+    return {
+      reason,
+      label: "Official sources disagree"
     };
   }
   return {
@@ -131,6 +145,34 @@ function getPrimaryCategory(card: SummaryCardRow) {
   return category as CategoryName | undefined;
 }
 
+/**
+ * The badge for a card whose stored status hides or contradicts its recorded
+ * result. Returns null when the stored status can stand.
+ */
+function recordedResultLabel(
+  status: string,
+  outcome: DecisionOutcome,
+  locale: Locale,
+  advisory: boolean
+) {
+  const pending = PENDING_CARD_STATUSES.has(status) || status === "Upcoming";
+  if (!pending && status !== "Passed") return null;
+  if (advisory) return locale === "es" ? "Recomendación registrada" : "Recommendation recorded";
+  switch (outcome.kind) {
+    case "approved":
+      return statusLabel(locale, "Passed");
+    case "amended":
+    case "rejected":
+      return outcomeLabel(locale, outcome.kind);
+    case "continued":
+      return /^referred\b/i.test(outcome.source_headline || outcome.headline)
+        ? outcomeLabel(locale, "other")
+        : statusLabel(locale, "Tabled");
+    default:
+      return locale === "es" ? "Resultado registrado" : "Result recorded";
+  }
+}
+
 export function statusSummary(
   card: SummaryCardRow,
   locale: Locale,
@@ -159,6 +201,19 @@ export function statusSummary(
         : locale === "es" ? "Esperando resultado oficial" : "Awaiting official result",
       className: "border-[#aabce6] dark:border-[#2e416a] bg-[#eef2ff] dark:bg-[#1c263e] text-[#354f9b] dark:text-[#a4b3e0]",
       icon: Hourglass
+    };
+  }
+
+  // A recorded result outranks the status written when the item was still open.
+  const resultLabel =
+    outcome && card.meetings?.status === "Past"
+      ? recordedResultLabel(status, outcome, locale, advisory)
+      : null;
+  if (resultLabel) {
+    return {
+      label: resultLabel,
+      className: "border-black/15 bg-black/[0.035] text-black/[0.65]",
+      icon: null
     };
   }
 

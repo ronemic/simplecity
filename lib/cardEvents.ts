@@ -45,7 +45,7 @@ const outcomeKindLabels: Record<Locale, Record<string, string>> = {
   }
 };
 
-function outcomeLabel(locale: Locale, kind: string | null) {
+export function outcomeLabel(locale: Locale, kind: string | null) {
   if (!kind) return locale === "es" ? "Desconocida" : "Unknown";
   return outcomeKindLabels[locale][kind] || kind;
 }

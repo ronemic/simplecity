@@ -7,13 +7,14 @@ import { CARD_STATUSES } from "@/lib/cardStatus";
 import type { LlmReadyMeeting, MeetingStatus, SimpleCityCardTranslation, SimpleCitySummary } from "@/lib/types";
 import { untranslatedEnglishCardFields } from "@/lib/i18n/untranslatedEnglish";
 import { getCommentDeadlineInfo } from "@/lib/utils/commentDeadline";
-import { areLikelySameAgendaItem } from "@/lib/utils/agendaItemIdentity";
+import { areLikelySameAgendaItem, canonicalAgendaNumber } from "@/lib/utils/agendaItemIdentity";
 import { resolveCardSourceItemId } from "@/lib/utils/cardSourceIdentity";
 import { uniqueSourceItemIds } from "@/lib/utils/sourceItemIdentity";
 import { extractMeetingWideParticipationContext } from "@/lib/scraper/agendaItemContext";
 import { civicCalendarDay, parseMeetingDate } from "@/lib/utils/date";
 import {
   ACTED_ON_CARD_STATUSES,
+  correctedCardStatus,
   officialItemStatusSignal,
   PENDING_CARD_STATUSES
 } from "@/lib/utils/officialItemStatus";
@@ -26,6 +27,7 @@ const confidenceRank = {
   high: 2
 } as const;
 const MISSING_SOURCE_VALUE = "Not listed in the source document.";
+const MISSING_SOURCE_VALUE_ES = "No indicado en el documento fuente.";
 const NUMERIC_UNIT_SOURCE =
   "(?:(?:rentable|gross|net|usable|linear)\\s+)?(?:sq\\.?\\s*ft\\.?|square\\s+(?:feet|foot)|sq\\.?\\s*mi\\.?|square\\s+miles?|feet|foot|ft\\.?|miles?|mi\\.?|acres?|ac\\.?|homes?|units?|properties|parcels?|lots?|people|persons?|residents?|jobs?|trees?|spaces?|stalls?|vehicles?|lanes?|bedrooms?|seats?|gallons?|years?|months?|weeks?|days?|hours?|minutes?)";
 const GROUNDABLE_NUMERIC_VALUE_PATTERN = new RegExp(
@@ -153,23 +155,23 @@ const CardTranslationSchema = z.object({
   status: z.string().default(""),
   commentWindow: z
     .object({
-      opens: z.string().default("No indicado en el documento fuente."),
-      closes: z.string().default("No indicado en el documento fuente.")
+      opens: z.string().default(MISSING_SOURCE_VALUE_ES),
+      closes: z.string().default(MISSING_SOURCE_VALUE_ES)
     })
     .default({
-      opens: "No indicado en el documento fuente.",
-      closes: "No indicado en el documento fuente."
+      opens: MISSING_SOURCE_VALUE_ES,
+      closes: MISSING_SOURCE_VALUE_ES
     }),
   howToAct: z
     .object({
-      attend: z.string().default("No indicado en el documento fuente."),
-      email: z.string().default("No indicado en el documento fuente."),
-      submitComment: z.string().default("No indicado en el documento fuente.")
+      attend: z.string().default(MISSING_SOURCE_VALUE_ES),
+      email: z.string().default(MISSING_SOURCE_VALUE_ES),
+      submitComment: z.string().default(MISSING_SOURCE_VALUE_ES)
     })
     .default({
-      attend: "No indicado en el documento fuente.",
-      email: "No indicado en el documento fuente.",
-      submitComment: "No indicado en el documento fuente."
+      attend: MISSING_SOURCE_VALUE_ES,
+      email: MISSING_SOURCE_VALUE_ES,
+      submitComment: MISSING_SOURCE_VALUE_ES
     })
 });
 
@@ -198,7 +200,14 @@ const SummarySchema = z.object({
     .optional()
 });
 
+/**
+ * Change this when the checker starts accepting cards it used to reject. Items
+ * that ran out of attempts under an older version then get one more.
+ */
+export const SUMMARY_VALIDATOR_VERSION = "2026-12-23";
+
 export type SummaryValidationIssue = {
+  sourceItemId?: string;
   agendaItem?: string;
   reason: string;
   value?: string;
@@ -563,7 +572,25 @@ function isGroundedValue(value: string, sourceText: string) {
   ) return true;
   return (
     hasEquivalentNumericValue(value, sourceText) ||
-    hasEquivalentDateValue(value, sourceText)
+    hasEquivalentDateValue(value, sourceText) ||
+    hasEquivalentTimeValue(value, sourceText)
+  );
+}
+
+const CLOCK_TIME_SOURCE = "(\\d{1,2})(?::(\\d{2}))?\\s*([ap])\\.?\\s?m\\b";
+
+function clockTime([, hour, minute, half]: RegExpMatchArray) {
+  return `${Number(hour)}:${minute || "00"}${half.toLowerCase()}`;
+}
+
+/** "4:00 PM", "4:00pm" and "4 p.m." are the same time; so are "12:00 PM" and "noon". */
+function hasEquivalentTimeValue(value: string, sourceText: string) {
+  const time = value.trim().match(new RegExp(`^${CLOCK_TIME_SOURCE}\\.?$`, "i"));
+  if (!time) return false;
+  const expected = clockTime(time);
+  if (expected === "12:00p" && /\bnoon\b/i.test(sourceText)) return true;
+  return [...sourceText.matchAll(new RegExp(`\\b${CLOCK_TIME_SOURCE}`, "gi"))].some(
+    (match) => clockTime(match) === expected
   );
 }
 
@@ -600,6 +627,41 @@ function cardItemGroundingText(card: z.infer<typeof CardSchema>) {
     ...card.whoItAffects,
     card.status
   ].filter(Boolean).join(" ");
+}
+
+/** Comment instructions often tell people to name the item: "write 'agenda item 8.C' in the subject". */
+function namesOwnAgendaItem(value: string, agendaNumber: string | null | undefined, itemText: string) {
+  const number = value.match(/^(?:agenda\s+)?item\s+(?:no\.?\s*|number\s+|#\s*)?([\w.-]+?)\.?$/i)?.[1];
+  if (!number) return false;
+  if (canonicalAgendaNumber(number) === canonicalAgendaNumber(agendaNumber)) return true;
+  // A bare "8" could be any number in the text; "8.C" can only be an agenda number.
+  return /\d/.test(number) && /[a-z]/i.test(number) &&
+    new RegExp(`(?:^|\\s)${number.replace(/[.-]/g, "\\$&")}(?=[.):\\s]|$)`, "i").test(itemText);
+}
+
+type CardParticipation = Pick<z.infer<typeof CardSchema>, "commentWindow" | "howToAct">;
+
+/** Blanks each participation field that `isUnverified` picks from the English card. */
+function clearParticipationFields<T extends CardParticipation>(
+  target: T,
+  isUnverified: (value: string) => boolean,
+  english: CardParticipation,
+  missingValue: string
+): T {
+  const keep = (value: string, englishValue: string) =>
+    isUnverified(englishValue) ? missingValue : value;
+  return {
+    ...target,
+    commentWindow: {
+      opens: keep(target.commentWindow.opens, english.commentWindow.opens),
+      closes: keep(target.commentWindow.closes, english.commentWindow.closes)
+    },
+    howToAct: {
+      attend: keep(target.howToAct.attend, english.howToAct.attend),
+      email: keep(target.howToAct.email, english.howToAct.email),
+      submitComment: keep(target.howToAct.submitComment, english.howToAct.submitComment)
+    }
+  };
 }
 
 function cardParticipationGroundingText(card: z.infer<typeof CardSchema>) {
@@ -705,31 +767,54 @@ function buildMeetingSourceText(meeting: LlmReadyMeeting) {
     .join("\n");
 }
 
+const WEEKDAYS = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
+/** "the day prior to the Board meeting", "the Friday before the hearing", "one business day before each meeting" */
+const DEADLINE_BEFORE_MEETING_PATTERN = new RegExp(
+  // "The second business day before" is another day than this works out.
+  `(?<!\\b(?:second|third|fourth|fifth|\\d+(?:st|nd|rd|th))\\s+(?:business\\s+|working\\s+)?)` +
+    `\\b(?:(business|working)\\s+)?(day|${WEEKDAYS.join("|")})\\s+(?:immediately\\s+)?` +
+    "(?:before|prior\\s+to|preceding|in\\s+advance\\s+of)\\s+(?:(?:the|each|a|any|this)\\s+)?" +
+    "(?:[\\w'’]+\\s+){0,3}?(?:meeting|hearing)s?\\b",
+  "gi"
+);
+
+/**
+ * Agendas often state a comment deadline relative to the meeting. The card needs a
+ * date, so work out the dates those phrases mean and accept them as evidence.
+ */
 function derivedParticipationDateEvidence(
   meetingDateText: string | null | undefined,
   participationText: string
 ) {
-  if (
-    !/\b(?:the\s+)?day\s+(?:before|prior\s+to)\s+(?:the\s+)?meeting\b/i.test(
-      participationText
-    )
-  ) return "";
+  const deadlines = [...participationText.matchAll(DEADLINE_BEFORE_MEETING_PATTERN)];
+  if (deadlines.length === 0) return "";
 
   // Use the meeting's Pacific calendar day: an evening meeting is already the
   // next day in UTC, so subtracting from the UTC instant lands on the meeting day.
   const meetingDay = civicCalendarDay(meetingDateText, parseMeetingDate(meetingDateText));
   if (!meetingDay) return "";
-  const priorDate = new Date(`${meetingDay}T12:00:00Z`);
-  priorDate.setUTCDate(priorDate.getUTCDate() - 1);
-  return [
-    new Intl.DateTimeFormat("en-US", {
-      month: "long",
-      day: "numeric",
-      year: "numeric",
-      timeZone: "UTC"
-    }).format(priorDate),
-    `${priorDate.getUTCMonth() + 1}/${priorDate.getUTCDate()}/${priorDate.getUTCFullYear()}`
-  ].join("\n");
+
+  const dates = deadlines.map(([, business, day]) => {
+    const date = new Date(`${meetingDay}T12:00:00Z`);
+    const weekday = WEEKDAYS.indexOf(day.toLowerCase());
+    do {
+      date.setUTCDate(date.getUTCDate() - 1);
+    } while (
+      weekday >= 0
+        ? date.getUTCDay() !== weekday
+        : Boolean(business) && [0, 6].includes(date.getUTCDay())
+    );
+    return [
+      new Intl.DateTimeFormat("en-US", {
+        month: "long",
+        day: "numeric",
+        year: "numeric",
+        timeZone: "UTC"
+      }).format(date),
+      `${date.getUTCMonth() + 1}/${date.getUTCDate()}/${date.getUTCFullYear()}`
+    ].join("\n");
+  });
+  return uniqueValues(dates).join("\n");
 }
 
 function buildAgendaItemSourceText(item: NonNullable<LlmReadyMeeting["items"]>[number]) {
@@ -930,12 +1015,12 @@ export function validateSimpleCitySummary(
         });
         return null;
       }
-      const canonicalAgendaItem = canonicalizeAgendaItemLabel(
-        card.agendaItem,
-        options.sourceIdentityForCard?.(sourceItemId, card.agendaItem) || null
-      );
+      const reportIssue = (issue: SummaryValidationIssue) =>
+        options.onIssue?.(sourceItemId ? { sourceItemId, ...issue } : issue);
+      const sourceIdentity = options.sourceIdentityForCard?.(sourceItemId, card.agendaItem) || null;
+      const canonicalAgendaItem = canonicalizeAgendaItemLabel(card.agendaItem, sourceIdentity);
       if (canonicalAgendaItem.changed) {
-        options.onIssue?.({
+        reportIssue({
           agendaItem: card.agendaItem.slice(0, 120),
           reason: "Agenda identifier was normalized from structured official-source metadata.",
           cardIndex: index,
@@ -947,7 +1032,7 @@ export function validateSimpleCitySummary(
 
       const corruptedField = findCardTextCorruption(card);
       if (corruptedField) {
-        options.onIssue?.({
+        reportIssue({
           agendaItem: card.agendaItem.slice(0, 120),
           reason: `Card contained malformed generated text in its ${corruptedField}.`,
           cardIndex: index,
@@ -959,7 +1044,7 @@ export function validateSimpleCitySummary(
 
       const spanishLeakField = findCardSpanishLeak(card);
       if (spanishLeakField) {
-        options.onIssue?.({
+        reportIssue({
           agendaItem: card.agendaItem.slice(0, 120),
           reason: `Card leaked Spanish translation text into its English ${spanishLeakField}. Every English card field must be written in English; Spanish belongs only in translations.es.`,
           cardIndex: index,
@@ -969,20 +1054,7 @@ export function validateSimpleCitySummary(
         return null;
       }
 
-      const howToAct = {
-        attend: card.howToAct.attend.trim(),
-        email: card.howToAct.email.trim(),
-        submitComment: card.howToAct.submitComment.trim()
-      };
-      const commentWindow = {
-        opens: card.commentWindow.opens.trim(),
-        closes: card.commentWindow.closes.trim()
-      };
-      const commentDeadline = getCommentDeadlineInfo({
-        closes: commentWindow.closes,
-        actionTexts: [howToAct.submitComment, howToAct.email]
-      });
-      const status = cleanStatus(card.status);
+      let status = cleanStatus(card.status);
       const source = resolveOfficialSource(card.source, options);
       const cardSourceText = options.sourceTextForCard?.(
         sourceItemId,
@@ -999,7 +1071,7 @@ export function validateSimpleCitySummary(
         (isSourceAvailabilityMessage(groundingSourceText) ? "The source is a portal availability message." : null);
 
       if (!substantivePoints.length || evidenceIssue) {
-        options.onIssue?.({
+        reportIssue({
           agendaItem: card.agendaItem,
           reason: evidenceIssue || "Card has no substantive item-specific fact.",
           cardIndex: index,
@@ -1017,18 +1089,38 @@ export function validateSimpleCitySummary(
         groundingSourceText,
         options.meetingWideParticipationText
       ].filter(Boolean).join("\n");
-      const participationUnsupportedValues = participationGroundingSource
-        ? extractGroundableValues(cardParticipationGroundingText(card)).filter(
-            (value) => !isGroundedValue(value, participationGroundingSource)
-          )
-        : [];
-      const unsupportedValues = uniqueValues([
-        ...itemUnsupportedValues,
-        ...participationUnsupportedValues
-      ]);
+      const unverifiedParticipationValues = (text: string) =>
+        participationGroundingSource && text !== MISSING_SOURCE_VALUE
+          ? extractGroundableValues(text).filter(
+              (value) =>
+                !isGroundedValue(value, participationGroundingSource) &&
+                !namesOwnAgendaItem(value, sourceIdentity?.agendaNumber, groundingSourceText)
+            )
+          : [];
+      const isUnverifiedParticipation = (text: string) =>
+        unverifiedParticipationValues(text).length > 0;
+      const participationUnsupportedValues = uniqueValues(
+        unverifiedParticipationValues(cardParticipationGroundingText(card))
+      );
+      const withVerifiedParticipation = <T extends CardParticipation>(target: T, missing: string) =>
+        clearParticipationFields(target, isUnverifiedParticipation, card, missing);
+      const participation = withVerifiedParticipation(card, MISSING_SOURCE_VALUE);
+      const howToAct = {
+        attend: participation.howToAct.attend.trim(),
+        email: participation.howToAct.email.trim(),
+        submitComment: participation.howToAct.submitComment.trim()
+      };
+      const commentWindow = {
+        opens: participation.commentWindow.opens.trim(),
+        closes: participation.commentWindow.closes.trim()
+      };
+      const commentDeadline = getCommentDeadlineInfo({
+        closes: commentWindow.closes,
+        actionTexts: [howToAct.submitComment, howToAct.email]
+      });
 
       if (!source) {
-        options.onIssue?.({
+        reportIssue({
           agendaItem: card.agendaItem,
           reason: "Card did not include an official source URL.",
           cardIndex: index,
@@ -1039,7 +1131,7 @@ export function validateSimpleCitySummary(
       }
 
       if (!allowedStatuses.has(status)) {
-        options.onIssue?.({
+        reportIssue({
           agendaItem: card.agendaItem,
           reason: `Unsupported card status: ${status}`,
           cardIndex: index,
@@ -1053,7 +1145,7 @@ export function validateSimpleCitySummary(
         options.meetingStatus === "Upcoming" &&
         (status === "Passed" || status === "Tabled")
       ) {
-        options.onIssue?.({
+        reportIssue({
           agendaItem: card.agendaItem,
           reason: `Upcoming meeting card cannot use historical outcome status: ${status}`,
           cardIndex: index,
@@ -1070,7 +1162,7 @@ export function validateSimpleCitySummary(
       const officialSignal = officialAction ? officialItemStatusSignal(officialAction) : null;
 
       if (officialSignal === "withdrawn" && ACTED_ON_CARD_STATUSES.has(status)) {
-        options.onIssue?.({
+        reportIssue({
           agendaItem: card.agendaItem,
           reason:
             `The official record shows this item was withdrawn, so status "${status}" and any ` +
@@ -1086,12 +1178,13 @@ export function validateSimpleCitySummary(
         status === "Passed" &&
         (officialSignal === "continued" ||
           officialSignal === "failed" ||
+          officialSignal === "not_decided" ||
           officialSignal === "no_action")
       ) {
-        options.onIssue?.({
+        reportIssue({
           agendaItem: card.agendaItem,
           reason:
-            `The official record shows this item was ${officialSignal === "continued" ? "continued" : officialSignal === "failed" ? "not approved" : "not acted on"}, ` +
+            `The official record shows this item was ${officialSignal === "continued" ? "continued" : officialSignal === "failed" ? "not approved" : officialSignal === "not_decided" ? "referred or filed, not approved" : "not acted on"}, ` +
             `so status "Passed" is wrong. Use the status matching what the body actually did.`,
           cardIndex: index,
           repairable: true,
@@ -1106,23 +1199,40 @@ export function validateSimpleCitySummary(
         options.meetingStatus === "Past" &&
         PENDING_CARD_STATUSES.has(status)
       ) {
-        options.onIssue?.({
+        // The record settles the status, so correct it here. Asking the model to
+        // repair one field costs more than writing the whole card did.
+        const recordedStatus = correctedCardStatus(status, officialAction!, options.meetingStatus);
+        reportIssue({
           agendaItem: card.agendaItem,
           reason:
             `The official record already shows a recorded result for this item, so status "${status}" ` +
-            "is wrong. Use the status matching what the body actually did.",
+            `was replaced with "${recordedStatus}".`,
           cardIndex: index,
-          repairable: true,
-          outcome: "reject"
+          repairable: false,
+          outcome: "warning"
         });
-        return null;
+        status = recordedStatus;
       }
 
-      if (unsupportedValues.length > 0) {
-        options.onIssue?.({
+      if (participationUnsupportedValues.length > 0) {
+        // Instructions for attending or commenting are the same for every item on
+        // the agenda. A detail that cannot be confirmed is removed, so nobody acts
+        // on it, and the checked summary of the item is kept.
+        reportIssue({
+          agendaItem: card.agendaItem,
+          reason: "Participation details that were not found in the source text were removed.",
+          value: participationUnsupportedValues.join(", "),
+          cardIndex: index,
+          repairable: false,
+          outcome: "warning"
+        });
+      }
+
+      if (itemUnsupportedValues.length > 0) {
+        reportIssue({
           agendaItem: card.agendaItem,
           reason: "Card contains exact values that were not found in the source text.",
-          value: unsupportedValues.join(", "),
+          value: itemUnsupportedValues.join(", "),
           cardIndex: index,
           repairable: true,
           outcome: "reject"
@@ -1134,7 +1244,7 @@ export function validateSimpleCitySummary(
         [...substantivePoints, card.whyItMatters].join("\n"), groundingSourceText, isGroundedValue
       );
       if (claimIssue) {
-        options.onIssue?.({ agendaItem: card.agendaItem, reason: claimIssue,
+        reportIssue({ agendaItem: card.agendaItem, reason: claimIssue,
           cardIndex: index, repairable: true, outcome: "reject" });
         return null;
       }
@@ -1150,7 +1260,7 @@ export function validateSimpleCitySummary(
         .slice(0, 2);
 
       if (!agendaItem || whatIsHappening.length === 0 || !whyItMatters) {
-        options.onIssue?.({
+        reportIssue({
           agendaItem: card.agendaItem,
           reason: "Card was missing required summary text.",
           cardIndex: index,
@@ -1161,7 +1271,7 @@ export function validateSimpleCitySummary(
       }
 
       if (new Set(normalizedSummaryPoints).size !== normalizedSummaryPoints.length) {
-        options.onIssue?.({
+        reportIssue({
           agendaItem,
           reason: "Card included duplicate what-is-happening points.",
           cardIndex: index,
@@ -1172,7 +1282,7 @@ export function validateSimpleCitySummary(
       }
 
       if (categoryTags.length === 0) {
-        options.onIssue?.({
+        reportIssue({
           agendaItem,
           reason: "Card did not include a supported category tag.",
           cardIndex: index,
@@ -1185,7 +1295,7 @@ export function validateSimpleCitySummary(
       const spanishTranslation = spanishCardTranslations[index];
       const corruptedTranslationField = findTranslationTextCorruption(spanishTranslation);
       if (corruptedTranslationField) {
-        options.onIssue?.({
+        reportIssue({
           agendaItem,
           reason: `Card contained malformed generated text in its ${corruptedTranslationField}.`,
           outcome: "warning"
@@ -1198,7 +1308,7 @@ export function validateSimpleCitySummary(
         ? []
         : untranslatedEnglishCardFields(spanishTranslation);
       if (englishTranslationFields.length > 0) {
-        options.onIssue?.({
+        reportIssue({
           agendaItem,
           reason: `Spanish translation was left in English in ${englishTranslationFields.join(", ")}; the translation was dropped.`,
           outcome: "warning"
@@ -1226,7 +1336,11 @@ export function validateSimpleCitySummary(
         },
         spanishTranslation: corruptedTranslationField || englishTranslationFields.length > 0
           ? null
-          : cleanCardTranslation(spanishTranslation, status, whatIsHappening.length)
+          : cleanCardTranslation(
+              spanishTranslation && withVerifiedParticipation(spanishTranslation, MISSING_SOURCE_VALUE_ES),
+              status,
+              whatIsHappening.length
+            )
       };
     })
     .filter((card): card is NonNullable<typeof card> => Boolean(card));
