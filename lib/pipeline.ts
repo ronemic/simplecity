@@ -923,12 +923,6 @@ async function runSimpleCityPipelineInternal(
       if (jurisdiction.slug === "san-francisco") {
         const itemCount = enrichSfgovAgendaItems(scrapeResult.meetings, log);
         if (itemCount > 0) log(`Parsed ${itemCount} San Francisco agenda item(s) from sf.gov agendas.`);
-        for (const meeting of scrapeResult.meetings) {
-          const actionCount = applySfgovMinutesActions(meeting, log);
-          if (actionCount > 0) {
-            log(`Applied ${actionCount} action(s) from sf.gov minutes to ${meeting.title} (${meeting.dateText}).`);
-          }
-        }
       }
 
       if (jurisdiction.slug === "menlo-park") {
@@ -967,6 +961,16 @@ async function runSimpleCityPipelineInternal(
         includeAgendaItemAttachments: Boolean(jurisdiction.ocrAgendaAttachments)
       });
       if (recovered > 0) log(`OCR recovered text for ${recovered} scanned document(s).`);
+    }
+
+    if (jurisdiction.slug === "san-francisco") {
+      // After the steps above, so minutes whose text was restored or read by OCR count too.
+      for (const meeting of scrapeResult.meetings) {
+        const actionCount = applySfgovMinutesActions(meeting, log);
+        if (actionCount > 0) {
+          log(`Applied ${actionCount} action(s) from the minutes to ${meeting.title} (${meeting.dateText}).`);
+        }
+      }
     }
 
     for (const agendaError of agendaIngestionErrors(scrapeResult.meetings)) {
