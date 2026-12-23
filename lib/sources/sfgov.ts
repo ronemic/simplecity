@@ -5,6 +5,7 @@ import {
 import type { JurisdictionConfig } from "@/lib/config/jurisdictions";
 import { classifyAgendaItemAttachment } from "@/lib/scraper/itemAttachments";
 import type { ScrapePortalOptions } from "@/lib/scraper/primegov";
+import { waitForSite } from "@/lib/scraper/siteDelay";
 import { selectLegistarDocumentsForDownload } from "@/lib/sources/legistar";
 import type { AgendaItem, PrimeGovDocument, PrimeGovMeeting } from "@/lib/types";
 import { CIVIC_TIME_ZONE, civicCalendarDay } from "@/lib/utils/date";
@@ -27,7 +28,6 @@ export const SFGOV_USER_AGENT = "SimpleCity/1.0 (+https://simplecity.app)";
 export const SFGOV_MEETING_ID_PREFIX = "san-francisco:sfgov-meeting:";
 const SFGOV_REQUEST_TIMEOUT_MS = 30_000;
 const SFGOV_REQUEST_ATTEMPTS = 3;
-const SFGOV_REQUEST_DELAY_MS = 500;
 // Ten events per page, about half of them Assessment Appeals Boards.
 const SFGOV_MAX_LIST_PAGES = 30;
 
@@ -57,7 +57,6 @@ export type SfgovEvent = {
 
 type SfgovDependencies = {
   fetchImpl?: typeof fetch;
-  sleep?: (milliseconds: number) => Promise<void>;
   now?: Date;
 };
 
@@ -93,12 +92,10 @@ export function parseSfgovPageProps(html: string): Record<string, unknown> {
 
 async function fetchSfgovPageProps(path: string, dependencies: SfgovDependencies) {
   const fetchImpl = dependencies.fetchImpl || fetch;
-  const sleep = dependencies.sleep ||
-    ((milliseconds: number) => new Promise<void>((resolve) => setTimeout(resolve, milliseconds)));
   const url = new URL(path, SFGOV_ORIGIN).toString();
 
   for (let attempt = 1; ; attempt += 1) {
-    await sleep(SFGOV_REQUEST_DELAY_MS * attempt);
+    await waitForSite(url);
     let retryable = true;
     try {
       const response = await fetchImpl(url, {

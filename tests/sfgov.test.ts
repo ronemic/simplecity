@@ -65,7 +65,7 @@ function fakeSite(upcoming: SfgovEvent[], past: SfgovEvent[], overview = AGENDA_
     if (url.pathname.endsWith("/past")) return new Response(pageHtml({ events: past, total: past.length }));
     return new Response(pageHtml({ page: { overview } }));
   }) as typeof fetch;
-  return { fetchImpl, requests, sleep: async () => undefined, now: NOW, jurisdiction, monthsBack: 1, monthsForward: 1 };
+  return { fetchImpl, requests, now: NOW, jurisdiction, monthsBack: 1, monthsForward: 1 };
 }
 
 test("sf.gov events become meetings only for bodies already covered", () => {
