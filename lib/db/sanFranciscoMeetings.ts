@@ -1,15 +1,23 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { JurisdictionConfig } from "@/lib/config/jurisdictions";
 import { readAllPages } from "@/lib/db/readAllPages";
+import { loadStoredMeetingsWithDocuments, storeAttachedDocuments } from "@/lib/db/storedMeetingDocuments";
+import { extractPdfTextForMeetings } from "@/lib/scraper/pdfText";
 import {
+  applySfgovMinutesActions,
+  minutesMatchMeetingDay,
   pairSanFranciscoMeetings,
   SFGOV_MEETING_ID_PREFIX,
   type StoredMeetingSlot
 } from "@/lib/sources/sfgov";
-import type { PrimeGovMeeting } from "@/lib/types";
+import type { LlmReadyMeeting, PrimeGovMeeting, SavedMeetingMinutes } from "@/lib/types";
 import { SFGOV_ITEM_ID_PREFIX } from "@/lib/utils/sourceItemIdentity";
 
 type StoredMeeting = StoredMeetingSlot & { id: string };
+const MINUTES_TYPES = ["Minutes", "Accessible Minutes"];
+// sf.gov is read one month back; this only has to reach further than that.
+const SAVED_MINUTES_LOOKBACK_DAYS = 75;
+
 type StoredCard = { id: string; meeting_id: string; source_item_id: string };
 
 export async function loadStoredSanFranciscoMeetings(
@@ -30,8 +38,20 @@ export async function loadStoredSanFranciscoMeetings(
       .order("id")
       .range(from, to)
   );
+  const minutes = await readAllPages<{ meeting_id: string }>((from, to) =>
+    supabase
+      .from("documents")
+      .select("id,meeting_id")
+      .eq("jurisdiction_slug", jurisdiction.slug)
+      .in("type", MINUTES_TYPES)
+      .gt("extraction_character_count", 0)
+      .order("id")
+      .range(from, to)
+  );
+  const withMinutes = new Set(minutes.map((document) => document.meeting_id));
   return rows.map((row) => ({
     id: row.id,
+    hasMinutes: withMinutes.has(row.id),
     externalId: row.external_id,
     meetingType: row.meeting_type || "",
     dateText: row.date_text,
@@ -105,4 +125,46 @@ export async function adoptLegistarIdentities(
     options.log?.(`Legistar now lists ${pairs.size} meeting(s) first saved from sf.gov; kept their records and ${updatedCards} card(s).`);
   }
   return { meetings: pairs.size, cards: updatedCards };
+}
+
+/**
+ * Adds sf.gov minutes to saved meetings that Legistar no longer returns. The
+ * meeting's own record is left as it is: rebuilding it from what is stored could
+ * regenerate its cards. Returns the meetings that gained minutes, their items
+ * carrying the recorded actions, ready for outcome reconciliation.
+ */
+export async function attachSfgovMinutesToSavedMeetings(
+  supabase: SupabaseClient,
+  jurisdiction: JurisdictionConfig,
+  found: SavedMeetingMinutes[],
+  log: (message: string) => void = () => undefined
+) {
+  if (found.length === 0) return [];
+  for (const note of await extractPdfTextForMeetings(found.map(({ meeting }) => meeting))) log(note);
+  const saved = await loadStoredMeetingsWithDocuments(supabase, jurisdiction, {
+    lookbackDays: SAVED_MINUTES_LOOKBACK_DAYS,
+    documentTypes: MINUTES_TYPES
+  });
+  const gained: LlmReadyMeeting[] = [];
+  for (const { meetingId, meeting } of found) {
+    const target = saved.find((candidate) => candidate.id === meetingId);
+    const minutes = meeting.documents.filter((document) =>
+      document.extractedText?.trim() && minutesMatchMeetingDay(document, target?.dateText)
+    );
+    if (!target || minutes.length === 0) {
+      log(`sf.gov minutes for ${meeting.rowText} were not saved: ${target ? "no readable text for that day" : "saved meeting not found"}.`);
+      continue;
+    }
+    const updated: LlmReadyMeeting = {
+      ...target,
+      status: "Past",
+      items: target.items?.map((item) => ({ ...item })),
+      documents: [...target.documents, ...minutes]
+    };
+    const actions = applySfgovMinutesActions(updated, log);
+    await storeAttachedDocuments(supabase, jurisdiction, updated, minutes);
+    log(`Saved sf.gov minutes for ${meeting.rowText}; ${actions} item(s) have a recorded action.`);
+    gained.push(updated);
+  }
+  return gained;
 }

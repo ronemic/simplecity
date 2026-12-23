@@ -2,11 +2,17 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getJurisdictionBySlug } from "@/lib/config/jurisdictions";
-import { adoptLegistarIdentities } from "@/lib/db/sanFranciscoMeetings";
+import {
+  adoptLegistarIdentities,
+  attachSfgovMinutesToSavedMeetings,
+  loadStoredSanFranciscoMeetings
+} from "@/lib/db/sanFranciscoMeetings";
+import { reconcileDecisionOutcomesForMeeting } from "@/lib/db/upsertDecisionOutcomes";
 import { extractDecisionOutcome } from "@/lib/outcomes/extractDecisionOutcome";
 import { isCancellationNoticeText } from "@/lib/scraper/prepareLlmInput";
 import { scrapeSanFranciscoMeetings } from "@/lib/sources/san-francisco";
 import {
+  applySfgovMinutesActions,
   enrichSfgovAgendaItems,
   pairSanFranciscoMeetings,
   parseSanFranciscoAgendaItems,
@@ -145,7 +151,7 @@ test("only meetings missing from both Legistar and saved records are added", asy
       event(14, "Assessment Appeals Board", "2026-12-16", "09:30:00")
     ]
   );
-  const added = await scrapeMissingSfgovMeetings({
+  const { missing: added } = await scrapeMissingSfgovMeetings({
     ...site,
     legistarMeetings: [{ ...legistarMeeting("legistar:1", "Board of Supervisors", "12/8/2026", "2:00 PM"), items: [], status: "Cancelled" }],
     storedMeetings: [
@@ -164,7 +170,7 @@ test("only meetings missing from both Legistar and saved records are added", asy
 
 test("a Legistar meeting without an agenda keeps its identity and gains sf.gov documents", async () => {
   const listed = legistarMeeting("legistar:9", "Rules Committee", "12/14/2026", "10:00 AM");
-  const added = await scrapeMissingSfgovMeetings({
+  const { missing: added } = await scrapeMissingSfgovMeetings({
     ...fakeSite([], [event(11, "Rules Committee", "2026-12-14", "10:00:00")]),
     legistarMeetings: [listed],
     storedMeetings: []
@@ -324,7 +330,7 @@ test("either San Francisco source can fail without losing the other", async () =
 
   const both = await scrapeSanFranciscoMeetings(runOptions, {
     scrapeLegistarMeetings: async () => legistarResult([fromLegistar]),
-    scrapeMissingSfgovMeetings: async () => [fromSfgov]
+    scrapeMissingSfgovMeetings: async () => ({ missing: [fromSfgov], savedMeetingMinutes: [] })
   });
   assert.deepEqual(both.meetings, [fromLegistar, fromSfgov]);
   assert.deepEqual(both.errors, []);
@@ -338,7 +344,7 @@ test("either San Francisco source can fail without losing the other", async () =
 
   const noLegistar = await scrapeSanFranciscoMeetings(runOptions, {
     scrapeLegistarMeetings: down,
-    scrapeMissingSfgovMeetings: async () => [fromSfgov]
+    scrapeMissingSfgovMeetings: async () => ({ missing: [fromSfgov], savedMeetingMinutes: [] })
   });
   assert.deepEqual(noLegistar.meetings, [fromSfgov]);
   assert.deepEqual(noLegistar.errors, ["San Francisco Legistar source failed: down"]);
@@ -353,7 +359,7 @@ test("sf.gov is skipped when saved meetings cannot be read or the run is limited
   let calls = 0;
   const sources = {
     scrapeLegistarMeetings: async () => legistarResult([]),
-    scrapeMissingSfgovMeetings: async () => { calls += 1; return []; }
+    scrapeMissingSfgovMeetings: async () => { calls += 1; return { missing: [], savedMeetingMinutes: [] }; }
   };
   const result = await scrapeSanFranciscoMeetings(
     { ...runOptions, loadStoredMeetings: async () => { throw new Error("no database"); } },
@@ -364,7 +370,7 @@ test("sf.gov is skipped when saved meetings cannot be read or the run is limited
   assert.equal(calls, 0);
 });
 
-/** Holds rows in memory and supports just the calls the handover makes. */
+/** Holds rows in memory and supports just the calls San Francisco's saved meetings need. */
 function fakeSupabase(tables: Record<string, Array<Record<string, unknown>>>) {
   const client = {
     from(table: string) {
@@ -374,6 +380,11 @@ function fakeSupabase(tables: Record<string, Array<Record<string, unknown>>>) {
         select: () => query,
         order: () => query,
         eq(column: string, value: unknown) { filters.push((row) => row[column] === value); return query; },
+        in(column: string, values: unknown[]) { filters.push((row) => values.includes(row[column])); return query; },
+        gt(column: string, value: number) { filters.push((row) => Number(row[column]) > value); return query; },
+        gte(column: string, value: string) { filters.push((row) => String(row[column]) >= value); return query; },
+        then: (resolve: (value: unknown) => unknown) => resolve({ data: rows(), error: null }),
+        upsert: async (added: Array<Record<string, unknown>>) => { tables[table].push(...added); return { error: null }; },
         like(column: string, pattern: string) {
           filters.push((row) => String(row[column]).startsWith(pattern.replace(/%$/, "")));
           return query;
@@ -394,6 +405,7 @@ function fakeSupabase(tables: Record<string, Array<Record<string, unknown>>>) {
 
 test("when Legistar recovers, the saved sf.gov meeting and cards take its ids", async () => {
   const tables = {
+    documents: [],
     meetings: [
       { id: "m1", jurisdiction_slug: "san-francisco", external_id: "san-francisco:sfgov-meeting:5", meeting_type: "Board of Supervisors", date_text: "12/15/2026", time_text: "2:00 PM" },
       { id: "m2", jurisdiction_slug: "san-francisco", external_id: "san-francisco:sfgov-meeting:6", meeting_type: "Rules Committee", date_text: "12/14/2026", time_text: "10:00 AM" }
@@ -417,4 +429,155 @@ test("when Legistar recovers, the saved sf.gov meeting and cards take its ids", 
   assert.deepEqual(tables.summary_cards.map((row) => row.source_item_id), [
     "legistar-item-1", "sfgov-item-5-261002", "sfgov-item-6-261001"
   ]);
+});
+
+const MINUTES_OVERVIEW = `${AGENDA_OVERVIEW}
+  <a href="/documents/901/rls120726_minutes.pdf">Minutes (PDF)</a>
+  <a href="/documents/902/item.pdf">Item 1 - 261001 - Settlement</a>`;
+
+function legistarMeetingWithAgenda() {
+  const meeting = legistarMeeting("legistar:7", "Rules Committee", "12/7/2026", "10:00 AM");
+  meeting.documents = [{ type: "Agenda", label: "Agenda", url: "https://sfgov.legistar.com/View.ashx?M=A&ID=7" }];
+  meeting.items = ["261001", "261002", "261003"].map((fileNumber, index) => ({
+    externalId: `legistar-item-${index + 1}`,
+    fileNumber,
+    agendaNumber: null,
+    itemType: "Ordinance",
+    title: "Ordinance authorizing settlement of the lawsuit filed by Jane Doe against the City",
+    action: null,
+    result: "Not available",
+    sourceUrl: `https://sfgov.legistar.com/LegislationDetail.aspx?ID=${index + 1}`,
+    rowText: `${fileNumber} Ordinance authorizing settlement`
+  }));
+  return meeting;
+}
+
+test("a Legistar meeting with an agenda but no minutes gains only sf.gov's minutes", async () => {
+  const listed = legistarMeetingWithAgenda();
+  const items = structuredClone(listed.items);
+  const past = [event(20, "Rules Committee", "2026-12-07", "10:00:00")];
+  const result = await scrapeMissingSfgovMeetings({
+    ...fakeSite([], past, MINUTES_OVERVIEW),
+    legistarMeetings: [listed],
+    // Its saved record is the same meeting, not a second one to fill.
+    storedMeetings: [{ id: "m7", hasMinutes: false, externalId: "legistar:7", meetingType: "Rules Committee", dateText: "12/7/2026", timeText: "10:00 AM" }]
+  });
+  assert.deepEqual(result, { missing: [], savedMeetingMinutes: [] });
+  assert.equal(listed.externalId, "legistar:7");
+  assert.deepEqual(listed.items, items);
+  assert.deepEqual(listed.documents.map((document) => [document.type, document.url]), [
+    ["Agenda", "https://sfgov.legistar.com/View.ashx?M=A&ID=7"],
+    ["Minutes", "https://www.sf.gov/documents/901/rls120726_minutes.pdf"]
+  ]);
+
+  const complete = fakeSite([], past, MINUTES_OVERVIEW);
+  await scrapeMissingSfgovMeetings({ ...complete, legistarMeetings: [listed], storedMeetings: [] });
+  assert.ok(!complete.requests.some((request) => request.path === "/meeting-20"));
+});
+
+test("a saved meeting Legistar dropped gains minutes under its own id", async () => {
+  const past = [
+    event(20, "Rules Committee", "2026-12-07", "10:00:00"),
+    event(21, "Land Use and Transportation Committee", "2026-12-07", "13:30:00")
+  ];
+  const site = fakeSite([], past, MINUTES_OVERVIEW);
+  const result = await scrapeMissingSfgovMeetings({
+    ...site,
+    legistarMeetings: [],
+    storedMeetings: [
+      { id: "m7", hasMinutes: false, externalId: "legistar:7", meetingType: "Rules Committee", dateText: "12/7/2026", timeText: "10:00 AM" },
+      { id: "m8", hasMinutes: true, externalId: "legistar:8", meetingType: "Land Use and Transportation Committee", dateText: "12/7/2026", timeText: "1:30 PM" }
+    ]
+  });
+  assert.deepEqual(result.missing, []);
+  assert.deepEqual(
+    result.savedMeetingMinutes.map(({ meetingId, meeting }) => [meetingId, meeting.documents.map((document) => document.type)]),
+    [["m7", ["Minutes"]]]
+  );
+  assert.ok(!site.requests.some((request) => request.path === "/meeting-21"));
+});
+
+const sfgovMinutes = (extractedText: string) => ({
+  type: "Minutes" as const, label: "Minutes", url: "https://www.sf.gov/documents/901/rls120726_minutes.pdf", extractedText
+});
+
+test("sf.gov minutes fill Legistar items by file number and keep recorded results", () => {
+  const meeting = legistarMeetingWithAgenda();
+  Object.assign(meeting.items![1], { action: "TABLED", result: "Pass" });
+  meeting.documents.push(sfgovMinutes(MINUTES_TEXT));
+  assert.equal(applySfgovMinutesActions(meeting), 1);
+  assert.deepEqual(meeting.items!.map((item) => [item.externalId, item.action, item.result]), [
+    ["legistar-item-1", "FINALLY PASSED", "Pass"],
+    ["legistar-item-2", "TABLED", "Pass"],
+    ["legistar-item-3", null, "Not available"]
+  ]);
+});
+
+test("minutes that record another day are not applied", () => {
+  const meeting = legistarMeetingWithAgenda();
+  meeting.documents.push(sfgovMinutes(`Rules Committee\nMeeting Minutes\nMonday, November 30, 2026\n${MINUTES_TEXT}`));
+  assert.equal(applySfgovMinutesActions(meeting), 0);
+});
+
+test("a Legistar item never takes another item's result from sf.gov minutes", async () => {
+  const meeting = { ...legistarMeetingWithAgenda(), id: "legistar:7" } as LlmReadyMeeting;
+  // Agenda number 3 also opens a line of the minutes, above another item's vote.
+  meeting.items![2].agendaNumber = "3";
+  meeting.documents.push(sfgovMinutes(`${MINUTES_TEXT}\n3. Settlement of Lawsuit\nMotion approved by the following vote:\nAyes: 3 - Chan`));
+  applySfgovMinutesActions(meeting);
+
+  const card = (id: string, sourceItemId: string | null) => ({
+    id, meeting_id: "m7", is_published: true, created_at: "2026-12-05T00:00:00Z",
+    source_item_id: sourceItemId, agenda_item: meeting.items![2].title, source_url: meeting.sourceUrl
+  });
+  const cards = [card("c1", "legistar-item-1"), card("c3", "legistar-item-3"), card("c4", null)];
+  const outcomes = cards.map((row) =>
+    extractDecisionOutcome(row as unknown as Parameters<typeof extractDecisionOutcome>[0], meeting)
+  );
+  assert.equal(outcomes[0]?.matchMethod, "source_item_id");
+  assert.equal(outcomes[0]?.sourceUrl, "https://www.sf.gov/documents/901/rls120726_minutes.pdf");
+  assert.deepEqual(outcomes.slice(1), [null, null]);
+
+  // Cards without a recorded action are not reported as missing results.
+  const report = await reconcileDecisionOutcomesForMeeting(
+    fakeSupabase({ summary_cards: cards }), "m7", meeting, jurisdiction, { persist: false }
+  );
+  assert.deepEqual([report.outcomesFound, report.resultCardsFound, report.complete], [1, 1, true]);
+});
+
+test("a hearing filed together with a release of funds has a recorded action", () => {
+  assert.deepEqual([...parseSanFranciscoMinutesActions(`261237
+Hearing to consider the release of reserved funds.
+Chair Dorsey moved to release $2,043,084 of the requested $2,214,592 of reserved funds to
+the Police Department and that this Hearing be HEARD AND FILED. The motion carried by
+the following vote:`)], [["261237", { action: "HEARD AND FILED", result: "Pass" }]]);
+});
+
+test("minutes for a saved meeting add a document and leave its record alone", async () => {
+  const raw = legistarMeetingWithAgenda();
+  const tables: Record<string, Array<Record<string, unknown>>> = {
+    meetings: [{
+      id: "m7", jurisdiction_slug: "san-francisco", external_id: "legistar:7", title: "Rules Committee",
+      meeting_type: "Rules Committee", date_text: "12/7/2026", time_text: "10:00 AM", status: "Past",
+      meeting_datetime: new Date().toISOString(), raw
+    }],
+    documents: []
+  };
+  const before = structuredClone(tables.meetings);
+  const supabase = fakeSupabase(tables);
+  assert.equal((await loadStoredSanFranciscoMeetings(supabase, jurisdiction))[0].hasMinutes, false);
+
+  const found = (text: string) => [{ meetingId: "m7", meeting: { ...raw, documents: [sfgovMinutes(text)] } }];
+  // Neither may be saved: the meeting would count as having minutes and never be retried.
+  for (const text of ["", `Meeting Minutes\nMonday, November 30, 2026\n${MINUTES_TEXT}`]) {
+    assert.deepEqual(await attachSfgovMinutesToSavedMeetings(supabase, jurisdiction, found(text)), []);
+  }
+  assert.equal(tables.documents.length, 0);
+
+  const [gained] = await attachSfgovMinutesToSavedMeetings(supabase, jurisdiction, found(MINUTES_TEXT));
+  assert.equal(gained.id, "m7");
+  assert.equal(gained.items![0].action, "FINALLY PASSED");
+  assert.deepEqual(tables.meetings, before);
+  assert.deepEqual(tables.documents.map((row) => [row.meeting_id, row.type]), [["m7", "Minutes"]]);
+  assert.equal((await loadStoredSanFranciscoMeetings(supabase, jurisdiction))[0].hasMinutes, true);
 });

@@ -78,9 +78,13 @@ import {
   MISFILED_MINUTES_JURISDICTIONS
 } from "@/lib/db/misfiledMinutes";
 import { reconcileEastPaloAltoMeetingIds } from "@/lib/db/eastPaloAltoMeetings";
-import { adoptLegistarIdentities, loadStoredSanFranciscoMeetings } from "@/lib/db/sanFranciscoMeetings";
+import {
+  adoptLegistarIdentities,
+  attachSfgovMinutesToSavedMeetings,
+  loadStoredSanFranciscoMeetings
+} from "@/lib/db/sanFranciscoMeetings";
 import { scrapeSanFranciscoMeetings } from "@/lib/sources/san-francisco";
-import { enrichSfgovAgendaItems } from "@/lib/sources/sfgov";
+import { applySfgovMinutesActions, enrichSfgovAgendaItems } from "@/lib/sources/sfgov";
 import { scrapeEscribeMeetings } from "@/lib/sources/escribe";
 import { redactPublicLogMessage } from "@/lib/logging/publicLog";
 import { parseMeetingDate } from "@/lib/utils/date";
@@ -919,6 +923,12 @@ async function runSimpleCityPipelineInternal(
       if (jurisdiction.slug === "san-francisco") {
         const itemCount = enrichSfgovAgendaItems(scrapeResult.meetings, log);
         if (itemCount > 0) log(`Parsed ${itemCount} San Francisco agenda item(s) from sf.gov agendas.`);
+        for (const meeting of scrapeResult.meetings) {
+          const actionCount = applySfgovMinutesActions(meeting, log);
+          if (actionCount > 0) {
+            log(`Applied ${actionCount} action(s) from sf.gov minutes to ${meeting.title} (${meeting.dateText}).`);
+          }
+        }
       }
 
       if (jurisdiction.slug === "menlo-park") {
@@ -1589,6 +1599,22 @@ async function runSimpleCityPipelineInternal(
           }
         } catch (error) {
           const message = `San Mateo council minutes from later agendas failed: ${
+            error instanceof Error ? error.message : "Unknown error"
+          }`;
+          errors.push(message);
+          log(message);
+        }
+      }
+      const savedMeetingMinutes = "savedMeetingMinutes" in scrapeResult ? scrapeResult.savedMeetingMinutes || [] : [];
+      if (savedMeetingMinutes.length > 0 && !recordDeadline("sf.gov minutes")) {
+        try {
+          const withMinutes = await attachSfgovMinutesToSavedMeetings(supabase, jurisdiction, savedMeetingMinutes, log);
+          for (const meeting of withMinutes) {
+            if (recordDeadline("decision outcome reconciliation")) break;
+            await reconcileOutcomesForItem({ id: meeting.id as string, meeting });
+          }
+        } catch (error) {
+          const message = `sf.gov minutes for saved meetings failed: ${
             error instanceof Error ? error.message : "Unknown error"
           }`;
           errors.push(message);

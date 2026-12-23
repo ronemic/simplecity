@@ -16,7 +16,7 @@ import {
 } from "@/lib/utils/agendaItemIdentity";
 import { civicCalendarDay, parseMeetingDate } from "@/lib/utils/date";
 import { KNOWN_JURISDICTION_SLUGS } from "@/lib/config/jurisdictions";
-import { SFGOV_ITEM_ID_PREFIX, uniqueSourceItemIds } from "@/lib/utils/sourceItemIdentity";
+import { resultsComeOnlyFromOwnItem, uniqueSourceItemIds } from "@/lib/utils/sourceItemIdentity";
 import { parseMinutesOutline, type MinutesOutlineEntry } from "@/lib/outcomes/minutesOutline";
 import { minutesRecordedDay } from "@/lib/outcomes/minutesRecordedDay";
 
@@ -713,8 +713,9 @@ export function findGuardedAgendaItemMatch(
 
 function structuredResultMatch(
   card: Pick<SummaryCardRow, "source_item_id" | "agenda_item" | "source_url">,
-  items: AgendaItem[]
+  meeting: LlmReadyMeeting
 ) {
+  const items = meeting.items || [];
   const sourceItemId = String(card.source_item_id || "").trim();
   if (sourceItemId && uniqueSourceItemIds(items).has(sourceItemId)) {
     const match = items.find(
@@ -732,9 +733,9 @@ function structuredResultMatch(
       };
     }
   }
-  // An sf.gov item with no recorded action has none: a similar title on the same
-  // Board agenda (a duplicated file, often) must not lend it a vote.
-  if (sourceItemId.startsWith(SFGOV_ITEM_ID_PREFIX)) return null;
+  // An item with no recorded action has none: a similar title on the same Board
+  // agenda (a duplicated file, often) must not lend it a vote.
+  if (resultsComeOnlyFromOwnItem(meeting)) return null;
   const sourceUrl = String(card.source_url || "").trim();
   const sourceUrlIsItemSpecific =
     Boolean(sourceUrl) &&
@@ -1013,7 +1014,7 @@ export function extractMeetingOutcomeItems(meeting: LlmReadyMeeting) {
     }
   }
 
-  for (const document of minutesDocuments(meeting)) {
+  for (const document of resultsComeOnlyFromOwnItem(meeting) ? [] : minutesDocuments(meeting)) {
     const parsed = parsedMinuteItems(meeting, document);
     const outlined = outlinedMinuteItems(meeting, document);
     agendaItemsFound = Math.max(agendaItemsFound, parsed.length);
@@ -1393,12 +1394,10 @@ export function extractDecisionOutcome(
     return null;
   }
 
-  const structuredMatch = structuredResultMatch(card, meeting.items || []);
-  // Items read from sf.gov already carry the action their minutes record by file
-  // number. Those minutes never number items, so the search below would match
-  // "5" to a street address or a vote count and return another item's motion.
-  const itemsCarryMinutes = meeting.items?.some((item) => item.externalId.startsWith(SFGOV_ITEM_ID_PREFIX));
-  const minutesMatch = structuredMatch || itemsCarryMinutes ? null : minutesResultForCard(card, meeting);
+  const structuredMatch = structuredResultMatch(card, meeting);
+  // The search below would match agenda number "5" to a street address or a vote
+  // count in San Francisco minutes and return another item's motion.
+  const minutesMatch = structuredMatch || resultsComeOnlyFromOwnItem(meeting) ? null : minutesResultForCard(card, meeting);
   const match = structuredMatch || minutesMatch?.match;
   const item = structuredMatch?.item || minutesMatch?.item;
   if (!item?.result) return null;

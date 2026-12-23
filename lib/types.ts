@@ -131,7 +131,11 @@ export type ScrapePortalResult = {
   archivedCount: number;
   meetings: PrimeGovMeeting[];
   errors?: string[];
+  /** Minutes found for saved meetings the source no longer lists; `meeting` holds only those minutes. */
+  savedMeetingMinutes?: SavedMeetingMinutes[];
 };
+
+export type SavedMeetingMinutes = { meetingId: string; meeting: PrimeGovMeeting };
 
 export type LlmReadyMeeting = PrimeGovMeeting & {
   id: string;

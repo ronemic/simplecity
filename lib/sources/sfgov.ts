@@ -7,12 +7,13 @@ import { classifyAgendaItemAttachment } from "@/lib/scraper/itemAttachments";
 import type { ScrapePortalOptions } from "@/lib/scraper/primegov";
 import { waitForSite } from "@/lib/scraper/siteDelay";
 import { selectLegistarDocumentsForDownload } from "@/lib/sources/legistar";
-import type { AgendaItem, PrimeGovDocument, PrimeGovMeeting } from "@/lib/types";
+import { minutesRecordedDay } from "@/lib/outcomes/minutesRecordedDay";
+import type { AgendaItem, PrimeGovDocument, PrimeGovMeeting, SavedMeetingMinutes } from "@/lib/types";
 import { CIVIC_TIME_ZONE, civicCalendarDay } from "@/lib/utils/date";
 import { withEffectiveSourceMeetingStatus } from "@/lib/utils/meetingStatus";
 import { getMeetingWindow } from "@/lib/utils/meetingWindow";
 import { cleanText } from "@/lib/utils/slug";
-import { SFGOV_ITEM_ID_PREFIX } from "@/lib/utils/sourceItemIdentity";
+import { isSfgovMinutes, SFGOV_ITEM_ID_PREFIX, SFGOV_ORIGIN } from "@/lib/utils/sourceItemIdentity";
 
 /**
  * San Francisco's own site lists Board of Supervisors meetings that its Legistar
@@ -20,7 +21,6 @@ import { SFGOV_ITEM_ID_PREFIX } from "@/lib/utils/sourceItemIdentity";
  * allows them, while api.sf.gov, the JSON API behind the pages, disallows all
  * automated access. The rendered pages embed the same data as JSON.
  */
-const SFGOV_ORIGIN = "https://www.sf.gov";
 const SFGOV_EVENTS_PATH = "/departments--board-supervisors/events";
 // www.sf.gov/documents/... redirects to the city's media host.
 const SFGOV_DOCUMENT_HOSTS = new Set(["www.sf.gov", "media.api.sf.gov"]);
@@ -231,11 +231,16 @@ export function parseSfgovMeetingDocuments(overview: string) {
   return documents;
 }
 
-async function loadSfgovMeetingDocuments(meeting: PrimeGovMeeting, pageUrl: string, dependencies: SfgovDependencies) {
+async function loadSfgovMeetingDocuments(
+  meeting: PrimeGovMeeting,
+  pageUrl: string,
+  dependencies: SfgovDependencies,
+  onlyType?: PrimeGovDocument["type"]
+) {
   const page = (await fetchSfgovPageProps(pageUrl, dependencies)).page as { overview?: string | null } | undefined;
   const known = new Set(meeting.documents.map((document) => document.url));
   for (const document of parseSfgovMeetingDocuments(page?.overview || "")) {
-    if (known.has(document.url)) continue;
+    if (known.has(document.url) || (onlyType && document.type !== onlyType)) continue;
     known.add(document.url);
     meeting.documents.push({
       ...document,
@@ -282,7 +287,12 @@ export async function listSfgovMeetingEvents(options: SfgovOptions) {
 }
 
 export type MeetingSlot = Pick<PrimeGovMeeting, "dateText" | "timeText" | "meetingType" | "bodyName">;
-export type StoredMeetingSlot = MeetingSlot & { externalId?: string | null };
+export type StoredMeetingSlot = MeetingSlot & {
+  id?: string;
+  externalId?: string | null;
+  /** Whether readable minutes are already saved; unset when that was not looked up. */
+  hasMinutes?: boolean;
+};
 
 function slotKey(meeting: MeetingSlot) {
   const body = coveredSanFranciscoBody(meeting.bodyName) || coveredSanFranciscoBody(meeting.meetingType);
@@ -329,13 +339,19 @@ function hasOwnAgenda(meeting: PrimeGovMeeting) {
     meeting.documents.some((document) => ["Agenda", "Accessible Agenda", "Agenda Packet"].includes(document.type));
 }
 
+function hasOwnMinutes(meeting: PrimeGovMeeting) {
+  return meeting.documents.some((document) => ["Minutes", "Accessible Minutes"].includes(document.type));
+}
+
 /**
  * Meetings sf.gov has and Legistar does not. `storedMeetings` are the
  * meetings already saved: one that merely fell off Legistar's calendar page must
  * not come back as a second record.
  *
  * A meeting Legistar lists without any agenda keeps its Legistar identity and
- * gets sf.gov's documents.
+ * gets sf.gov's documents. One with an agenda but no minutes gets only the
+ * minutes. Minutes for a saved meeting that Legistar no longer returns come back
+ * separately, tied to its saved id, so its record is never written again.
  */
 export async function scrapeMissingSfgovMeetings(
   options: SfgovOptions & {
@@ -343,7 +359,7 @@ export async function scrapeMissingSfgovMeetings(
     legistarMeetings: PrimeGovMeeting[];
     storedMeetings: StoredMeetingSlot[];
   }
-) {
+): Promise<{ missing: PrimeGovMeeting[]; savedMeetingMinutes: SavedMeetingMinutes[] }> {
   const log = options.log || (() => undefined);
   const now = options.now || new Date();
   const today = pacificDay(now);
@@ -378,6 +394,30 @@ export async function scrapeMissingSfgovMeetings(
     if (legistarMeeting.documents.some((document) => document.type === "Agenda")) touched.push(legistarMeeting);
   }
 
+  // Minutes come last: a run short on time keeps the meetings found above.
+  const currentMeetings = new Set<StoredMeetingSlot>(options.legistarMeetings);
+  const savedMeetingMinutes: SavedMeetingMinutes[] = [];
+  for (const [listedMeeting, knownMeeting] of known) {
+    if (listedMeeting.status !== "Past") continue;
+    if (options.shouldStop?.()) break;
+    if (currentMeetings.has(knownMeeting)) {
+      const legistarMeeting = knownMeeting as PrimeGovMeeting;
+      if (legistarMeeting.status === "Cancelled" || hasOwnMinutes(legistarMeeting) || touched.includes(legistarMeeting)) {
+        continue;
+      }
+      await loadSfgovMeetingDocuments(legistarMeeting, listedMeeting.meetingDetailsUrl!, options, "Minutes");
+      if (!hasOwnMinutes(legistarMeeting)) continue;
+      touched.push(legistarMeeting);
+    } else {
+      if (!knownMeeting.id || knownMeeting.hasMinutes !== false) continue;
+      await loadSfgovMeetingDocuments(listedMeeting, listedMeeting.meetingDetailsUrl!, options, "Minutes");
+      if (!hasOwnMinutes(listedMeeting)) continue;
+      savedMeetingMinutes.push({ meetingId: knownMeeting.id, meeting: listedMeeting });
+      touched.push(listedMeeting);
+    }
+    log(`Found sf.gov minutes: ${listedMeeting.rowText} (${listedMeeting.meetingDetailsUrl})`);
+  }
+
   log(`sf.gov lists ${listed.length} Board and committee meeting(s) in the window; ${missing.length} missing from Legistar.`);
   for (const meeting of missing) log(`Added from sf.gov: ${meeting.rowText} (${meeting.meetingDetailsUrl})`);
 
@@ -395,7 +435,7 @@ export async function scrapeMissingSfgovMeetings(
       validateFinalUrl: (url) => SFGOV_DOCUMENT_HOSTS.has(new URL(url).hostname)
     });
   }
-  return missing;
+  return { missing, savedMeetingMinutes };
 }
 
 const PAGE_FURNITURE = [
@@ -489,7 +529,7 @@ export function parseSanFranciscoAgendaItems(text: string, sourceUrl: string, me
 const RECORDED_ACTION_LINE =
   /^((?:FINALLY PASSED|PASSED,? ON FIRST READING|ADOPTED|APPROVED|DISAPPROVED|CONTINUED|TABLED|FILED|HEARD AND FILED|RE-REFERRED|REFERRED|FAILED)(?: AS AMENDED)?)(?: by the following vote:?)?$/;
 const COMMITTEE_MOTION =
-  /\bmoved that this [A-Z][A-Za-z ]{2,30} be ([A-Z][A-Z,\- ]*[A-Z])\b(?:(?!\bmoved that\b)[\s\S])*?\bmotion (carried|passed|failed)\b/g;
+  /\b(?:moved|moved to release\b(?:(?!\bmoved\b)[\s\S]){1,300}?\band) that this [A-Z][A-Za-z ]{2,30} be ([A-Z][A-Z,\- ]*[A-Z])\b(?:(?!\bmoved that\b)[\s\S])*?\bmotion (carried|passed|failed)\b/g;
 
 /**
  * The final action the minutes record for each file, in the "action / Pass"
@@ -521,6 +561,43 @@ export function parseSanFranciscoMinutesActions(text: string) {
     if (last) actions.set(lines[start], { action: last.action, result: last.result });
   });
   return actions;
+}
+
+/** Legistar shows "Not available" for an item whose action it has not recorded. */
+function hasRecordedResult(item: AgendaItem) {
+  return Boolean(item.result) && !/^not available$/i.test(item.result!);
+}
+
+/** False only when the minutes' own header names another day. */
+export function minutesMatchMeetingDay(document: PrimeGovDocument, dateText?: string | null) {
+  const recordedDay = minutesRecordedDay(document.extractedText);
+  return !recordedDay || recordedDay === civicCalendarDay(dateText);
+}
+
+/**
+ * Copies the actions in a meeting's sf.gov minutes onto its items, by file
+ * number. A result the source itself recorded is kept.
+ */
+export function applySfgovMinutesActions(
+  meeting: Pick<PrimeGovMeeting, "dateText" | "documents" | "items">,
+  log: (message: string) => void = () => undefined
+) {
+  let count = 0;
+  for (const document of meeting.documents) {
+    if (!isSfgovMinutes(document) || !document.extractedText) continue;
+    if (!minutesMatchMeetingDay(document, meeting.dateText)) {
+      log(`Ignored ${document.url}: it records another day, not the ${meeting.dateText} meeting.`);
+      continue;
+    }
+    const actions = parseSanFranciscoMinutesActions(document.extractedText);
+    for (const item of meeting.items || []) {
+      const action = actions.get(item.fileNumber || "");
+      if (!action || hasRecordedResult(item)) continue;
+      Object.assign(item, action);
+      count += 1;
+    }
+  }
+  return count;
 }
 
 /** Fills items for meetings whose agenda came from sf.gov, once its text is extracted. */
