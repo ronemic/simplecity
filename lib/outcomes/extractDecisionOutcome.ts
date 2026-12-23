@@ -16,7 +16,7 @@ import {
 } from "@/lib/utils/agendaItemIdentity";
 import { civicCalendarDay, parseMeetingDate } from "@/lib/utils/date";
 import { KNOWN_JURISDICTION_SLUGS } from "@/lib/config/jurisdictions";
-import { uniqueSourceItemIds } from "@/lib/utils/sourceItemIdentity";
+import { SFGOV_ITEM_ID_PREFIX, uniqueSourceItemIds } from "@/lib/utils/sourceItemIdentity";
 import { parseMinutesOutline, type MinutesOutlineEntry } from "@/lib/outcomes/minutesOutline";
 import { minutesRecordedDay } from "@/lib/outcomes/minutesRecordedDay";
 
@@ -732,6 +732,9 @@ function structuredResultMatch(
       };
     }
   }
+  // An sf.gov item with no recorded action has none: a similar title on the same
+  // Board agenda (a duplicated file, often) must not lend it a vote.
+  if (sourceItemId.startsWith(SFGOV_ITEM_ID_PREFIX)) return null;
   const sourceUrl = String(card.source_url || "").trim();
   const sourceUrlIsItemSpecific =
     Boolean(sourceUrl) &&
@@ -1391,7 +1394,11 @@ export function extractDecisionOutcome(
   }
 
   const structuredMatch = structuredResultMatch(card, meeting.items || []);
-  const minutesMatch = structuredMatch ? null : minutesResultForCard(card, meeting);
+  // Items read from sf.gov already carry the action their minutes record by file
+  // number. Those minutes never number items, so the search below would match
+  // "5" to a street address or a vote count and return another item's motion.
+  const itemsCarryMinutes = meeting.items?.some((item) => item.externalId.startsWith(SFGOV_ITEM_ID_PREFIX));
+  const minutesMatch = structuredMatch || itemsCarryMinutes ? null : minutesResultForCard(card, meeting);
   const match = structuredMatch || minutesMatch?.match;
   const item = structuredMatch?.item || minutesMatch?.item;
   if (!item?.result) return null;

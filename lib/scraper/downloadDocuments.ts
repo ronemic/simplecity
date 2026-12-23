@@ -381,7 +381,7 @@ async function readBufferedTextDocument(tempPath: string, bytes: number) {
 }
 
 async function downloadOfficialPlainTextFallback(
-  context: BrowserContext,
+  context: BrowserContext | null,
   fallbackUrl: string,
   targetPath: string,
   finalPath: string,
@@ -639,7 +639,7 @@ export async function downloadIqm2Documents(
 }
 
 export async function downloadOfficialSiteDocuments(
-  context: BrowserContext,
+  context: BrowserContext | null,
   meetings: PrimeGovMeeting[],
   options: DownloadDocumentsOptions = {}
 ) {

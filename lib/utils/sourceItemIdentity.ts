@@ -11,3 +11,6 @@ export function uniqueSourceItemIds(items: AgendaItem[]) {
     Array.from(counts.entries()).flatMap(([id, count]) => count === 1 ? [id] : [])
   );
 }
+
+/** Agenda items read from an sf.gov agenda PDF rather than from Legistar. */
+export const SFGOV_ITEM_ID_PREFIX = "sfgov-item-";

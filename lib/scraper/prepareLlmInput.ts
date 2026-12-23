@@ -78,8 +78,13 @@ export function isMeetingCancelled(meeting: PrimeGovMeeting) {
   );
 }
 
+// A notice announces itself at the top. Deep inside a full agenda the same words
+// describe something else, such as a letter listed under San Francisco's
+// "Petitions and Communications" about another body's cancelled meeting.
+const CANCELLATION_NOTICE_OPENING_CHARACTERS = 3_000;
+
 export function isCancellationNoticeText(text = "") {
-  const normalized = normalizeSourceText(text);
+  const normalized = normalizeSourceText(text).slice(0, CANCELLATION_NOTICE_OPENING_CHARACTERS);
   return (
     /\bcancellation notice\b/i.test(normalized) ||
     /\b(?:this|the)\s+(?:regular|special|scheduled\s+)?meeting\b.{0,160}\b(?:has been|was|is)\s+cancell?ed\b/is.test(
