@@ -11,6 +11,7 @@ import {
   getJurisdictionScrapedDir
 } from "@/lib/scraper/downloadDocuments";
 import { scrapeLegistarMeetings } from "@/lib/sources/legistar";
+import { scrapeSanFranciscoMeetings } from "@/lib/sources/san-francisco";
 import { scrapeSantaBarbaraCountyMeetings } from "@/lib/sources/santa-barbara-county";
 
 function getArgValue(name: string) {
@@ -67,6 +68,8 @@ async function main() {
   const result =
     jurisdiction.slug === "santa-barbara-county"
       ? await scrapeSantaBarbaraCountyMeetings(scrapeOptions)
+      : jurisdiction.slug === "san-francisco"
+      ? await scrapeSanFranciscoMeetings(scrapeOptions)
       : await scrapeLegistarMeetings(scrapeOptions);
 
   const outputJson = path.join(outputDir, "meetings.json");

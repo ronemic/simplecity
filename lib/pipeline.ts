@@ -78,6 +78,9 @@ import {
   MISFILED_MINUTES_JURISDICTIONS
 } from "@/lib/db/misfiledMinutes";
 import { reconcileEastPaloAltoMeetingIds } from "@/lib/db/eastPaloAltoMeetings";
+import { adoptLegistarIdentities, loadStoredSanFranciscoMeetings } from "@/lib/db/sanFranciscoMeetings";
+import { scrapeSanFranciscoMeetings } from "@/lib/sources/san-francisco";
+import { enrichSfgovAgendaItems } from "@/lib/sources/sfgov";
 import { scrapeEscribeMeetings } from "@/lib/sources/escribe";
 import { redactPublicLogMessage } from "@/lib/logging/publicLog";
 import { parseMeetingDate } from "@/lib/utils/date";
@@ -702,6 +705,7 @@ async function runSimpleCityPipelineInternal(
 
     const documentOutputDir =
       options.documentOutputDir || getJurisdictionDocumentsDir(jurisdiction.slug);
+    const storedMeetingsClient = supabase;
     const scrapeResult =
       jurisdiction.platform === "iqm2"
         ? await scrapeIqm2Meetings({
@@ -732,6 +736,19 @@ async function runSimpleCityPipelineInternal(
                 portalUrl: options.portalUrl || jurisdiction.legistarUrl || jurisdiction.sourceUrl,
                 documentOutputDir,
                 downloadDocuments: options.downloadDocuments ?? true,
+                shouldStop: deadlineExceeded,
+                log
+              })
+            : jurisdiction.slug === "san-francisco"
+            ? await scrapeSanFranciscoMeetings({
+                ...options,
+                jurisdiction,
+                portalUrl: options.portalUrl || jurisdiction.legistarUrl || jurisdiction.sourceUrl,
+                documentOutputDir,
+                downloadDocuments: options.downloadDocuments ?? true,
+                loadStoredMeetings: storedMeetingsClient
+                  ? () => loadStoredSanFranciscoMeetings(storedMeetingsClient, jurisdiction)
+                  : undefined,
                 shouldStop: deadlineExceeded,
                 log
               })
@@ -899,6 +916,11 @@ async function runSimpleCityPipelineInternal(
         log(`Parsed ${itemCount} Santa Barbara County Planning Commission agenda item(s).`);
       }
 
+      if (jurisdiction.slug === "san-francisco") {
+        const itemCount = enrichSfgovAgendaItems(scrapeResult.meetings, log);
+        if (itemCount > 0) log(`Parsed ${itemCount} San Francisco agenda item(s) from sf.gov agendas.`);
+      }
+
       if (jurisdiction.slug === "menlo-park") {
         const enrichedCount = enrichMenloParkMeetingTimesFromAgendaText(scrapeResult.meetings);
         if (enrichedCount > 0) {
@@ -962,6 +984,10 @@ async function runSimpleCityPipelineInternal(
         if (jurisdiction.slug === "east-palo-alto") {
           // Before upserting, so normalized ids update the stored records.
           await reconcileEastPaloAltoMeetingIds(supabase, jurisdiction, { log });
+        }
+        if (jurisdiction.slug === "san-francisco") {
+          // Before upserting, so Legistar's ids update meetings first saved from sf.gov.
+          await adoptLegistarIdentities(supabase, jurisdiction, llmReadyMeetings, { log });
         }
         upserted = await upsertMeetings(
           supabase,

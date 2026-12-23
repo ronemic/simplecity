@@ -1,0 +1,108 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { JurisdictionConfig } from "@/lib/config/jurisdictions";
+import { readAllPages } from "@/lib/db/readAllPages";
+import {
+  pairSanFranciscoMeetings,
+  SFGOV_MEETING_ID_PREFIX,
+  type StoredMeetingSlot
+} from "@/lib/sources/sfgov";
+import type { PrimeGovMeeting } from "@/lib/types";
+import { SFGOV_ITEM_ID_PREFIX } from "@/lib/utils/sourceItemIdentity";
+
+type StoredMeeting = StoredMeetingSlot & { id: string };
+type StoredCard = { id: string; meeting_id: string; source_item_id: string };
+
+export async function loadStoredSanFranciscoMeetings(
+  supabase: SupabaseClient,
+  jurisdiction: JurisdictionConfig
+): Promise<StoredMeeting[]> {
+  const rows = await readAllPages<{
+    id: string;
+    external_id: string | null;
+    meeting_type: string | null;
+    date_text: string | null;
+    time_text: string | null;
+  }>((from, to) =>
+    supabase
+      .from("meetings")
+      .select("id,external_id,meeting_type,date_text,time_text")
+      .eq("jurisdiction_slug", jurisdiction.slug)
+      .order("id")
+      .range(from, to)
+  );
+  return rows.map((row) => ({
+    id: row.id,
+    externalId: row.external_id,
+    meetingType: row.meeting_type || "",
+    dateText: row.date_text,
+    timeText: row.time_text
+  }));
+}
+
+/**
+ * Hands a meeting saved from sf.gov over to Legistar once Legistar lists it.
+ * The saved meeting takes Legistar's id and its cards take Legistar's item ids
+ * (matched by file number), so the upsert that follows updates those rows
+ * instead of adding a second meeting with a second set of cards.
+ */
+export async function adoptLegistarIdentities(
+  supabase: SupabaseClient,
+  jurisdiction: JurisdictionConfig,
+  scraped: PrimeGovMeeting[],
+  options: { log?: (message: string) => void } = {}
+) {
+  const fromLegistar = scraped.filter(
+    (meeting) => meeting.externalId && !meeting.externalId.startsWith(SFGOV_MEETING_ID_PREFIX)
+  );
+  if (fromLegistar.length === 0) return { meetings: 0, cards: 0 };
+
+  const stored = await loadStoredSanFranciscoMeetings(supabase, jurisdiction);
+  const scrapedIds = new Set(scraped.map((meeting) => meeting.externalId));
+  const storedIds = new Set(stored.map((meeting) => meeting.externalId));
+  const pairs = pairSanFranciscoMeetings(
+    stored.filter((meeting) =>
+      meeting.externalId?.startsWith(SFGOV_MEETING_ID_PREFIX) && !scrapedIds.has(meeting.externalId)
+    ),
+    fromLegistar.filter((meeting) => !storedIds.has(meeting.externalId))
+  );
+  for (const [meeting, legistarMeeting] of pairs) {
+    const { error } = await supabase
+      .from("meetings")
+      .update({ external_id: legistarMeeting.externalId })
+      .eq("id", meeting.id);
+    if (error) throw new Error(`Failed to hand an sf.gov meeting over to Legistar: ${error.message}`);
+    meeting.externalId = legistarMeeting.externalId;
+  }
+
+  // Separate from the step above: Legistar can list a meeting before its items.
+  const cards = await readAllPages<StoredCard>((from, to) =>
+    supabase
+      .from("summary_cards")
+      .select("id,meeting_id,source_item_id")
+      .eq("jurisdiction_slug", jurisdiction.slug)
+      .like("source_item_id", `${SFGOV_ITEM_ID_PREFIX}%`)
+      .order("id")
+      .range(from, to)
+  );
+  const storedById = new Map(stored.map((meeting) => [meeting.id, meeting]));
+  const legistarByExternalId = new Map(fromLegistar.map((meeting) => [meeting.externalId, meeting]));
+  let updatedCards = 0;
+  for (const card of cards) {
+    const meeting = legistarByExternalId.get(storedById.get(card.meeting_id)?.externalId);
+    const fileNumber = card.source_item_id.match(/-(\d{6})$/)?.[1];
+    const items = (meeting?.items || []).filter(
+      (item) => item.fileNumber === fileNumber && !item.externalId.startsWith(SFGOV_ITEM_ID_PREFIX)
+    );
+    if (!fileNumber || items.length !== 1) continue;
+    const { error } = await supabase
+      .from("summary_cards")
+      .update({ source_item_id: items[0].externalId })
+      .eq("id", card.id);
+    if (error) throw new Error(`Failed to hand an sf.gov card over to Legistar: ${error.message}`);
+    updatedCards += 1;
+  }
+  if (pairs.size > 0 || updatedCards > 0) {
+    options.log?.(`Legistar now lists ${pairs.size} meeting(s) first saved from sf.gov; kept their records and ${updatedCards} card(s).`);
+  }
+  return { meetings: pairs.size, cards: updatedCards };
+}
