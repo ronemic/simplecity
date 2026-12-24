@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight, FileText, List } from "lucide-react";
+import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight, List } from "lucide-react";
 import { AddToGoogleCalendarLink } from "@/components/AddToGoogleCalendarLink";
 import { DateStack } from "@/components/DateStack";
+import { EmptyState } from "@/components/EmptyState";
 import { HighlightedText } from "@/components/HighlightedText";
 import { PendingLink } from "@/components/PendingLink";
 import { getJurisdictionDisplayLabel } from "@/lib/config/jurisdictions";
@@ -646,13 +647,11 @@ export function MeetingList({
       </div>
 
       {meetings.length === 0 ? (
-        <div className="quiet-card p-8 text-center">
-          <FileText aria-hidden className="mx-auto h-10 w-10 text-black/40" />
-          <h2 className="mt-3 text-xl font-bold text-ink">{t(locale, "noMatchingMeetings")}</h2>
-          <p className="mt-2 text-sm leading-6 text-black/70">
-            {t(locale, "tryBroaderMeetingSearch")}
-          </p>
-        </div>
+        <EmptyState
+          headingLevel="h2"
+          title={t(locale, "noMatchingMeetings")}
+          description={t(locale, "tryBroaderMeetingSearch")}
+        />
       ) : (
         <>
           <div

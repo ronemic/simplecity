@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { EmptyState } from "@/components/EmptyState";
 import { SummaryCard } from "@/components/SummaryCard";
 import { PendingLink } from "@/components/PendingLink";
 import { ALL_CATEGORIES, CATEGORY_DEFINITIONS, MAX_DECISION_CARD_PAGE } from "@/lib/constants";
@@ -175,12 +176,11 @@ export default async function CategoryDetailPage({
           <SummaryCard key={card.id} card={card} locale={locale} />
         ))}
         {filtered.length === 0 ? (
-          <div className="quiet-card p-8 text-center">
-            <h2 className="text-xl font-bold text-ink">{t(locale, "noCardsInCategory")}</h2>
-            <p className="mt-2 text-sm leading-6 text-black/70">
-              {t(locale, "noCardsInCategoryDescription")}
-            </p>
-          </div>
+          <EmptyState
+            headingLevel="h2"
+            title={t(locale, "noCardsInCategory")}
+            description={t(locale, "noCardsInCategoryDescription")}
+          />
         ) : null}
       </div>
 
