@@ -334,6 +334,8 @@ export async function reconcileDecisionOutcomesForMeeting(
     explainWithLlm?: boolean;
     translateWithLlm?: boolean;
     persist?: boolean;
+    /** Receives the rows this meeting's results would be saved as. */
+    onRows?: (rows: Array<Record<string, unknown>>) => void;
     log?: (message: string) => void;
   } = {}
 ): Promise<DecisionOutcomeReconciliation> {
@@ -558,6 +560,7 @@ export async function reconcileDecisionOutcomesForMeeting(
       next_step: explanation?.nextStep ?? proposal.row.next_step
     };
   });
+  options.onRows?.(rows);
   const matchedItemKeys = new Set(
     resolved.selected.map((proposal) => proposal.matchedItemKey)
   );
