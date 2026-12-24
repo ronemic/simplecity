@@ -229,10 +229,13 @@ function cardHasOfficialResult(
 }
 
 function isMissingOutcomeTable(error: { code?: string; message?: string } | null) {
+  // Constraint and permission errors also name the table. Reading those as "no
+  // table yet" would report results as saved and never try them again.
   return Boolean(
     error &&
       (error.code === "PGRST205" ||
-        /decision_outcomes|could not find the table/i.test(error.message || ""))
+        error.code === "42P01" ||
+        /could not find the table/i.test(error.message || ""))
   );
 }
 
@@ -263,10 +266,50 @@ export async function upsertDecisionOutcomeRows(
   // A stronger current match can move one official result from a legacy card
   // to another. The first statement is atomic, so retrying on the official
   // meeting/item identity is safe after that specific uniqueness conflict.
-  return supabase
+  const byItem = await supabase
     .from("decision_outcomes")
     .upsert(rows, { onConflict: "meeting_id,matched_item_key" })
     .select("id,summary_card_id");
+  if (byItem.error?.code !== "23505") return byItem;
+
+  // Item keys come from agenda numbers. When a source inserts or removes an
+  // item, each result needs a key that a neighbor still holds, so neither
+  // statement can succeed. Free those keys, then save by card.
+  const released = await releaseReassignedItemKeys(supabase, rows);
+  if (released.error) return { data: null, error: released.error };
+  return supabase
+    .from("decision_outcomes")
+    .upsert(rows, { onConflict: "summary_card_id" })
+    .select("id,summary_card_id");
+}
+
+/**
+ * Gives every stored result whose item key now belongs to another card a
+ * placeholder key. Only the key changes, so if a later step fails readers still
+ * see what they saw before and the next run finishes the job. Nothing is
+ * deleted: a card that no longer has a result here keeps the one it had.
+ */
+async function releaseReassignedItemKeys(
+  supabase: SupabaseClient,
+  rows: Array<Record<string, unknown>>
+) {
+  const cardByKey = new Map(rows.map((row) => [row.matched_item_key, row.summary_card_id]));
+  const { data: stored, error } = await supabase
+    .from("decision_outcomes")
+    .select("id,summary_card_id,matched_item_key")
+    .eq("meeting_id", rows[0].meeting_id as string);
+  if (error) return { error };
+
+  for (const outcome of stored || []) {
+    const newOwner = cardByKey.get(outcome.matched_item_key);
+    if (!newOwner || newOwner === outcome.summary_card_id) continue;
+    const { error: releaseError } = await supabase
+      .from("decision_outcomes")
+      .update({ matched_item_key: `reassigned:${outcome.id}` })
+      .eq("id", outcome.id);
+    if (releaseError) return { error: releaseError };
+  }
+  return { error: null };
 }
 
 export function canReuseDecisionOutcomeExplanation(

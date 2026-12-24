@@ -18,7 +18,8 @@ function isMissingTranslationTable(error: { code?: string; message?: string } | 
   return Boolean(
     error &&
       (error.code === "PGRST205" ||
-        /decision_outcome_translations|could not find the table/i.test(error.message || ""))
+        error.code === "42P01" ||
+        /could not find the table/i.test(error.message || ""))
   );
 }
 
