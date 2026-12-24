@@ -80,7 +80,11 @@ function extractCivicTime(text: string) {
 function parseCivicDateTimeParts(dateText: string): DateTimeParts | null {
   const normalized = dateText.replace(/\s+/g, " ").trim();
 
-  const numericMatch = normalized.match(/\b(\d{1,2})\/(\d{1,2})\/(\d{2,4})/);
+  // Guadalupe labels its minutes "CC Minutes 9-8-2026". Hyphens need a full year,
+  // so that numbers such as a file's "12-3-45" are not taken for dates.
+  const numericMatch =
+    normalized.match(/\b(\d{1,2})\/(\d{1,2})\/(\d{2,4})/) ||
+    normalized.match(/\b(\d{1,2})-(\d{1,2})-(\d{4})\b/);
   if (numericMatch) {
     const [, month, day, year] = numericMatch;
     const afterDate = normalized.slice((numericMatch.index || 0) + numericMatch[0].length);
@@ -141,8 +145,13 @@ function civicDateTimePartsToIso(parts: DateTimeParts) {
   return new Date(utcTime).toISOString();
 }
 
+/**
+ * An offset only counts after a clock time. The "-2026" that ends a date looks
+ * like one too, and `new Date` then reads the date in the machine's own zone:
+ * right on a Pacific laptop, a day early on a server running in UTC.
+ */
 function hasExplicitTimeZone(value: string) {
-  return /(?:z|gmt|utc|[+-]\d{2}:?\d{2})$/i.test(value.trim());
+  return /(?:z|gmt|utc|(?::\d{2}(?:\.\d+)?|gmt|utc)\s*[+-]\d{2}:?\d{2})$/i.test(value.trim());
 }
 
 export function hasExplicitClockTime(value?: string | null) {
