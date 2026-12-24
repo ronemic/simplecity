@@ -493,7 +493,7 @@ async function discoverEastPaloAltoAgendaAttachments(page: Page, meeting: PrimeG
   return mergeDiscoveredAgendaItemAttachments(meeting, discoveries);
 }
 
-async function fetchOfficialPage(url: string) {
+export async function fetchOfficialPage(url: string) {
   let lastError: unknown;
   for (let attempt = 1; attempt <= 3; attempt += 1) {
     try {
@@ -507,7 +507,8 @@ async function fetchOfficialPage(url: string) {
         },
         signal: AbortSignal.timeout(60000)
       });
-      if (response.ok) return response.text();
+      // Awaited here so a connection lost partway through the page is retried too.
+      if (response.ok) return await response.text();
       lastError = new Error(`HTTP ${response.status}`);
     } catch (error) {
       lastError = error;

@@ -1454,7 +1454,7 @@ async function loadDecisionCardCandidatesForJurisdiction(
   },
   filters: Omit<DecisionCardPageFilters, "selection" | "locale">,
   range: { from: number; to: number }
-) {
+): Promise<{ cards: SummaryCardRow[]; count: number; paginationSupported: boolean }> {
   const search = normalizeSearch(filters.search);
   const pattern = toIlikePattern(search);
   const meetingIds = pattern
@@ -1540,6 +1540,18 @@ async function loadDecisionCardCandidatesForJurisdiction(
     .order("created_at", { ascending: false })
     .order("id", { ascending: false })
     .range(range.from, range.to);
+
+  // PostgREST rejects an offset past the last row instead of returning the count.
+  // Page 2 of the "upcoming" segment often starts there, and reporting 0 upcoming
+  // cards would shift the "rest" segment and skip decisions.
+  if (error?.code === "PGRST103" && filters.segment && range.from > 0) {
+    const firstRow = await loadDecisionCardCandidatesForJurisdiction(
+      { jurisdiction, supabase },
+      filters,
+      { from: 0, to: 0 }
+    );
+    return { ...firstRow, cards: [] as SummaryCardRow[] };
+  }
 
   if (error) {
     const paginationSupported = !isMissingDecisionSortColumn(error);

@@ -30,7 +30,9 @@ const OFFICIAL_DOCUMENT_DOWNLOAD_ATTEMPTS = 3;
 
 export function isTransientOfficialDocumentError(error: unknown) {
   const message = error instanceof Error ? error.message : String(error || "");
-  return /fetch failed|socket hang up|ECONNRESET|ECONNREFUSED|ETIMEDOUT|EAI_AGAIN|timed out|made no progress|\bHTTP\s+(?:408|425|429|5\d\d)\b|failed with (?:408|425|429|5\d\d)\b/i.test(
+  // A connection dropped partway through a file is "terminated" in undici and
+  // "network error" in Chromium.
+  return /^terminated$|network error|fetch failed|socket hang up|ECONNRESET|ECONNREFUSED|ETIMEDOUT|EAI_AGAIN|timed out|made no progress|\bHTTP\s+(?:408|425|429|5\d\d)\b|failed with (?:408|425|429|5\d\d)\b/i.test(
     message
   );
 }

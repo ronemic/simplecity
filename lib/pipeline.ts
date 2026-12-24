@@ -481,6 +481,11 @@ const RESULTS_COVERAGE_ERROR_PATTERN =
 const MISSING_SUMMARY_PROVIDER_ERROR_PATTERN =
   /No LLM provider API key is configured; summaries were not generated/i;
 
+/** Worded to match the pattern above, so results that were not saved fail the job. */
+export function decisionOutcomeFailureMessage(meetingTitle: string, message: string) {
+  return `Decision outcome reconciliation failed for ${meetingTitle}: ${message}`;
+}
+
 export function filterResultsCoverageErrors(
   errors: string[],
   options: Pick<RunSimpleCityPipelineOptions, "persist" | "summarize">
@@ -1102,8 +1107,9 @@ async function runSimpleCityPipelineInternal(
         return reconciliation.complete ? "complete" as const : "incomplete" as const;
       } catch (error) {
         const message = error instanceof Error ? error.message : "Unknown decision outcome error";
-        errors.push(`${item.meeting.title}: ${message}`);
-        log(`Decision outcome reconciliation failed for ${item.meeting.title}: ${message}`);
+        const failure = decisionOutcomeFailureMessage(item.meeting.title, message);
+        errors.push(failure);
+        log(failure);
         return "failed" as const;
       }
     };

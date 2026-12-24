@@ -391,16 +391,28 @@ export async function createOrRefreshSubscription(
     baseUrl: input.baseUrl
   });
 
-  await sendEmail({
-    to: subscriber.email,
-    subject: email.subject,
-    html: email.html,
-    text: email.text,
-    tags: [
-      { name: "kind", value: "subscription_confirmation" },
-      { name: "subscriber_status", value: subscriber.status }
-    ]
-  });
+  try {
+    await sendEmail({
+      to: subscriber.email,
+      subject: email.subject,
+      html: email.html,
+      text: email.text,
+      tags: [
+        { name: "kind", value: "subscription_confirmation" },
+        { name: "subscriber_status", value: subscriber.status }
+      ]
+    });
+  } catch (error) {
+    // Nothing was sent, so a retry must not be told to check the inbox. The token
+    // filter leaves a newer request's wait alone; the daily cap still applies.
+    const { error: resetError } = await supabase
+      .from("email_subscribers")
+      .update({ confirmation_sent_at: existing?.confirmation_sent_at ?? null })
+      .eq("id", subscriber.id)
+      .eq("confirmation_token_hash", confirmationTokenHash);
+    if (resetError) console.error("[SimpleCity] Could not clear the confirmation wait after a failed send.");
+    throw error;
+  }
 
   return {
     subscriber,

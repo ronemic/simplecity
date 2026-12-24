@@ -12,13 +12,16 @@ const TOLERANCE_MS = 5;
 test("parallel requests to one site start one interval apart", async () => {
   const wait = createSiteDelay(() => 60);
   const starts: number[] = [];
+  const begin = Date.now();
   await Promise.all(["/a", "/b?x=1", "/c"].map(async (path) => {
     await wait(`https://city.example${path}`);
     starts.push(Date.now());
   }));
   assert.equal(starts.length, 3);
-  assert.ok(starts[1] - starts[0] >= 60 - TOLERANCE_MS);
-  assert.ok(starts[2] - starts[1] >= 60 - TOLERANCE_MS);
+  // Measured from the first call, not from the previous start: on a busy machine
+  // one start can be noticed late, which makes the gap to the next look short.
+  assert.ok(starts[1] - begin >= 60 - TOLERANCE_MS);
+  assert.ok(starts[2] - begin >= 120 - TOLERANCE_MS);
 });
 
 test("different sites do not wait for each other, and idle time counts", async () => {
@@ -58,7 +61,9 @@ test("the default is two seconds and a bad setting cannot disable it", async (t)
 
 test("time spent queued does not use up a download's timeout", async (t) => {
   const previous = process.env.SCRAPER_SITE_DELAY_MS;
-  process.env.SCRAPER_SITE_DELAY_MS = "300";
+  // The timeout must stay shorter than the delay, but long enough that a busy
+  // machine still finishes a tiny download within it.
+  process.env.SCRAPER_SITE_DELAY_MS = "1500";
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), "site-delay-"));
   t.after(async () => {
     if (previous === undefined) delete process.env.SCRAPER_SITE_DELAY_MS;
@@ -69,7 +74,7 @@ test("time spent queued does not use up a download's timeout", async (t) => {
   const download = (name: string) => streamDownloadToTemp(
     null, `https://queue.example/${name}`, path.join(directory, name),
     {
-      totalTimeoutMs: 150,
+      totalTimeoutMs: 1_200,
       minFreeBytes: 0,
       fetchImpl: async () => {
         starts.push(Date.now());
@@ -77,7 +82,8 @@ test("time spent queued does not use up a download's timeout", async (t) => {
       }
     }
   );
+  const begin = Date.now();
   const files = await Promise.all([download("a"), download("b")]);
   await Promise.all(files.map((file) => file.cleanup()));
-  assert.ok(starts[1] - starts[0] >= 300 - 50);
+  assert.ok(starts[1] - begin >= 1_500 - TOLERANCE_MS);
 });

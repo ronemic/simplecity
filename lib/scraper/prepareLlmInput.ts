@@ -67,6 +67,16 @@ export function truncateForLLM(text?: string | null) {
   )}\n\n[TRUNCATED: source text was longer than the LLM input limit.]`;
 }
 
+/**
+ * A file attached to an agenda item is about that item: "Cancellation of
+ * the December 22 meeting" does not cancel the meeting that votes on it.
+ */
+function findCancellationNotice(meeting: PrimeGovMeeting) {
+  return meeting.documents?.find(
+    (doc) => doc.type === "Notice of Cancellation" && !doc.isAgendaItemAttachment
+  );
+}
+
 export function isMeetingCancelled(meeting: PrimeGovMeeting) {
   const cancellationText = `${String(meeting.title || "")} ${String(
     meeting.rowText || ""
@@ -74,7 +84,7 @@ export function isMeetingCancelled(meeting: PrimeGovMeeting) {
   return (
     meeting.status === "Cancelled" ||
     /\b(?:cancell?ed|cancellation)\b/i.test(cancellationText) ||
-    Boolean(meeting.documents?.some((doc) => doc.type === "Notice of Cancellation"))
+    Boolean(findCancellationNotice(meeting))
   );
 }
 
@@ -309,7 +319,7 @@ export async function buildLlmReadyMeeting(meeting: PrimeGovMeeting): Promise<Ll
   const agendaPdf = findDoc(meeting, "Agenda");
   const accessibleAgenda = findDoc(meeting, "Accessible Agenda");
   const packetPdf = findDoc(meeting, "Packet") || findDoc(meeting, "Agenda Packet");
-  const cancellationPdf = findDoc(meeting, "Notice of Cancellation");
+  const cancellationPdf = findCancellationNotice(meeting);
   const specialEventNotice = findDoc(meeting, "Special Event Notice");
   const earlyStaffReports = findDocs(meeting, "Early Staff Report Release");
   const fallbackSourceUrl = sourceUrlFallback(meeting);

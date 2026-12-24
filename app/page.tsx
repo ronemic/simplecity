@@ -258,7 +258,8 @@ export default async function Home({
             </div>
             <div className="mt-3">
               <SearchAndFilters
-                action={`/decisions?jurisdiction=${toPublicJurisdictionSlug(jurisdiction)}`}
+                action="/decisions"
+                jurisdiction={toPublicJurisdictionSlug(jurisdiction)}
                 search={search}
                 locale={locale}
               />

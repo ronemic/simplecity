@@ -4,6 +4,7 @@ import type { LlmReadyMeeting, PrimeGovMeeting } from "@/lib/types";
 import {
   agendaIngestionErrors,
   agendaIngestionWarnings,
+  decisionOutcomeFailureMessage,
   filterResultsCoverageErrors,
   formatResultsCoverageFailure,
   getPipelineLlmBudgetLimits,
@@ -551,4 +552,13 @@ test("a whole source failing in a multi-source jurisdiction fails results covera
     formatResultsCoverageFailure(coverageErrors),
     "Results coverage gate failed with 1 error(s): source 1."
   );
+});
+
+test("results that could not be saved fail the coverage gate", () => {
+  const errors = [decisionOutcomeFailureMessage(
+    "City Council",
+    "Failed to upsert decision outcomes: canceling statement due to statement timeout"
+  )];
+  assert.deepEqual(filterResultsCoverageErrors(errors, {}), errors);
+  assert.match(formatResultsCoverageFailure(errors), /matching 1/);
 });

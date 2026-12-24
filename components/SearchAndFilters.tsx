@@ -6,11 +6,14 @@ export function SearchAndFilters({
   resultCount,
   search = "",
   action = "/#search-results",
+  jurisdiction,
   locale = "en"
 }: {
   resultCount?: number;
   search?: string;
   action?: string;
+  /** Sent as a form field: submitting a GET form discards any query in `action`. */
+  jurisdiction?: string;
   locale?: Locale;
 }) {
   const hasSearch = search.trim().length > 0;
@@ -30,6 +33,7 @@ export function SearchAndFilters({
         action={action}
         role="search"
       >
+        {jurisdiction ? <input type="hidden" name="jurisdiction" value={jurisdiction} /> : null}
         <label className="relative flex flex-1">
           <span className="sr-only">{t(locale, "searchDecisionsMeetingsTopics")}</span>
           <Search

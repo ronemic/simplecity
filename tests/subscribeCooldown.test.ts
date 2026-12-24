@@ -2,8 +2,11 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   CONFIRMATION_RESEND_COOLDOWN_MS,
-  confirmationResendWaitMs
+  confirmationResendWaitMs,
+  createOrRefreshSubscription,
+  EmailSubscriptionRateLimitError
 } from "@/lib/email/subscriptions";
+import { ResendEmailError } from "@/lib/email/resend";
 import { subscribeLimitMessage } from "@/lib/email/subscribeLimitMessage";
 
 const sentAt = "2026-12-21T05:06:29.187Z";
@@ -54,4 +57,63 @@ test("limit messages say why and how long to wait, in both languages", () => {
   assert.match(subscribeLimitMessage("es", "confirmation-recent", 75), /en 2 minutos\.$/);
   assert.match(subscribeLimitMessage("es", "daily-limit", 7200), /límite diario.*en 2 horas\.$/);
   assert.doesNotMatch(subscribeLimitMessage("en", "daily-limit", undefined), /NaN/);
+});
+
+test("a confirmation email that fails to send does not block the next try", async (t) => {
+  const originalFetch = globalThis.fetch;
+  const originalEnv = { key: process.env.RESEND_API_KEY, from: process.env.RESEND_FROM_EMAIL };
+  t.after(() => {
+    globalThis.fetch = originalFetch;
+    if (originalEnv.key === undefined) delete process.env.RESEND_API_KEY;
+    else process.env.RESEND_API_KEY = originalEnv.key;
+    if (originalEnv.from === undefined) delete process.env.RESEND_FROM_EMAIL;
+    else process.env.RESEND_FROM_EMAIL = originalEnv.from;
+  });
+  process.env.RESEND_API_KEY = "test-key";
+  process.env.RESEND_FROM_EMAIL = "SimpleCity <updates@example.com>";
+
+  let row: Record<string, unknown> | null = null;
+  const supabase = {
+    from() {
+      let change: Record<string, unknown> | null = null;
+      const filters: Array<[string, unknown]> = [];
+      const run = () => {
+        const matches = Boolean(row) && filters.every(([column, value]) => row![column] === value);
+        if (matches && change) row = { ...row, ...change };
+        return { data: matches ? row : null, error: null };
+      };
+      const query = {
+        select: () => query,
+        insert: (value: Record<string, unknown>) => {
+          row = { id: "subscriber-1", confirmed_at: null, ...value };
+          return query;
+        },
+        update: (value: Record<string, unknown>) => { change = value; return query; },
+        eq: (column: string, value: unknown) => { filters.push([column, value]); return query; },
+        maybeSingle: async () => run(),
+        single: async () => run(),
+        then: (resolve: (value: unknown) => unknown) => Promise.resolve(run()).then(resolve)
+      };
+      return query;
+    }
+  };
+
+  let sent = 0;
+  let outage = true;
+  globalThis.fetch = (async () => {
+    if (outage) return new Response("rate limited", { status: 429 });
+    sent += 1;
+    return Response.json({ id: "email-1" });
+  }) as typeof fetch;
+  const subscribe = () => createOrRefreshSubscription(
+    { email: "resident@example.com", jurisdictions: ["san-mateo-city"] },
+    supabase as never
+  );
+
+  await assert.rejects(subscribe, ResendEmailError);
+  outage = false;
+  await subscribe();
+  assert.equal(sent, 1);
+  // The email that did go out still holds the wait.
+  await assert.rejects(subscribe, EmailSubscriptionRateLimitError);
 });
