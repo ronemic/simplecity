@@ -251,7 +251,7 @@ export function SantaBarbaraInterestHub({
 
           {interests.length > 0 ? (
             <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-              <button className="action-ghost !text-[#9f2a20] dark:text-[#eaa099]" disabled={clearing} onClick={clearInterests} type="button">
+              <button className="action-ghost !text-[#9f2a20] dark:!text-[#eaa099]" disabled={clearing} onClick={clearInterests} type="button">
                 {clearing ? <Loader2 aria-hidden className="h-4 w-4 animate-spin" /> : <Trash2 aria-hidden className="h-4 w-4" />}
                 {locale === "es" ? "Retirar todos" : "Withdraw all"}
               </button>
