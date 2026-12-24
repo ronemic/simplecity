@@ -32,10 +32,13 @@ function canCache(response) {
 }
 
 function cachePageInBackground(event, response) {
+  // Copy now: by the time the cache opens, the browser is already reading the
+  // response, and a response that is being read can no longer be cloned.
+  const copy = response.clone();
   event.waitUntil(
     caches
       .open(PAGE_CACHE)
-      .then((cache) => cache.put(event.request, response.clone()))
+      .then((cache) => cache.put(event.request, copy))
       .catch(() => undefined)
   );
 }

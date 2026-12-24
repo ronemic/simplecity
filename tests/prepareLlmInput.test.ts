@@ -3,9 +3,11 @@ import test from "node:test";
 import {
   authoritativeAgendaItemSourceIds,
   buildLlmReadyMeeting,
+  isMeetingCancelled,
   MAX_CHARS_FOR_LLM
 } from "@/lib/scraper/prepareLlmInput";
 import { extractMeetingWideParticipationContext } from "@/lib/scraper/agendaItemContext";
+import { classifyCivicClerkFile } from "@/lib/sources/civicclerk";
 import type { PrimeGovMeeting } from "@/lib/types";
 
 function repeatSentence(sentence: string, count: number) {
@@ -519,4 +521,43 @@ test("availability messages cannot survive through the row-text fallback", async
   });
   assert.doesNotMatch(prepared.llmInputText, /The meeting is not available/);
   assert.ok(prepared.extractionNotes.some((note) => /source is not available/.test(note)));
+});
+
+test("an agenda item about cancelling another meeting does not cancel this one", async () => {
+  const agenda = {
+    type: "Agenda" as const,
+    label: "Agenda",
+    url: "https://city.example/agenda.pdf",
+    extractedText: repeatSentence("Item 7. Consider cancellation of the December 22 regular meeting.", 20)
+  };
+  const meeting = {
+    title: "City Council Regular Meeting",
+    jurisdictionSlug: "los-altos",
+    section: "Upcoming Meetings",
+    status: "Upcoming",
+    dateText: "December 8, 2026",
+    timeText: "7:00 PM",
+    rowText: "City Council Regular Meeting December 8, 2026 7:00 PM",
+    items: [{
+      externalId: "item-7", agendaNumber: "7", title: "Cancellation of the December 22 regular meeting",
+      sourceUrl: agenda.url, rowText: "7. Cancellation of the December 22 regular meeting"
+    }],
+    documents: [agenda, {
+      // How CivicClerk's staff report for that item is classified.
+      type: classifyCivicClerkFile("Staff Report", "7. Cancellation of the December 22 regular meeting"),
+      label: "Staff Report",
+      url: "https://city.example/item-7.pdf",
+      isAgendaItemAttachment: true
+    }]
+  } as unknown as PrimeGovMeeting;
+
+  assert.equal(meeting.documents[1].type, "Notice of Cancellation");
+  assert.equal(isMeetingCancelled(meeting), false);
+  const prepared = await buildLlmReadyMeeting(meeting);
+  assert.equal(prepared.status, "Upcoming");
+  assert.equal(prepared.items?.length, 1);
+
+  // The meeting's own notice still cancels it.
+  const notice = { ...meeting.documents[1], isAgendaItemAttachment: false };
+  assert.equal(isMeetingCancelled({ ...meeting, documents: [agenda, notice] }), true);
 });

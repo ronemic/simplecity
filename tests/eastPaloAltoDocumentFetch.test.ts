@@ -3,7 +3,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { createEastPaloAltoDocumentFetch, eastPaloAltoViewerPdfUrl } from "@/lib/sources/east-palo-alto";
+import { createEastPaloAltoDocumentFetch, eastPaloAltoViewerPdfUrl, fetchOfficialPage } from "@/lib/sources/east-palo-alto";
 import { streamDownloadToTemp } from "@/lib/scraper/streamDownload";
 
 const agenda = "https://cityofepa.granicus.com/AgendaViewer.php?view_id=1&event_id=368";
@@ -47,4 +47,20 @@ test("rejects a viewer pointing outside official city PDFs", async () => {
     status: 302, headers: { location: "https://docs.google.com/gview?url=https://example.com/agenda.pdf" }
   }));
   await assert.rejects(fetcher(agenda), /did not identify an official city PDF/);
+});
+
+test("the listing page is requested again when its connection drops partway through", async (t) => {
+  const originalFetch = globalThis.fetch;
+  t.after(() => { globalThis.fetch = originalFetch; });
+  let requests = 0;
+  globalThis.fetch = (async () => {
+    requests += 1;
+    if (requests > 1) return new Response("<table>meetings</table>");
+    return new Response(new ReadableStream({
+      start(controller) { controller.error(new TypeError("terminated")); }
+    }));
+  }) as typeof fetch;
+
+  assert.equal(await fetchOfficialPage("https://epa.example/agendas"), "<table>meetings</table>");
+  assert.equal(requests, 2);
 });

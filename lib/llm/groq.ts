@@ -936,10 +936,12 @@ function combineBatchSummaries(
   for (const result of results) {
     const translations = result.summary.translations?.es?.cards || [];
     for (const [index, card] of result.summary.cards.entries()) {
+      // Cards naming different source items are distinct even with alike titles.
       const duplicate = cards.some(
         (existing) =>
           (existing.sourceItemId && existing.sourceItemId === card.sourceItemId) ||
-          (existing.source === card.source &&
+          (!(existing.sourceItemId && card.sourceItemId) &&
+            existing.source === card.source &&
             areLikelySameAgendaItem(existing.agendaItem, card.agendaItem))
       );
       if (duplicate) continue;
