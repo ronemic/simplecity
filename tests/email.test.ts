@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { getPublicAppUrlForRequest } from "@/lib/email/config";
-import { buildNewPostsDigestEmail, labelForEmailSelections } from "@/lib/email/newPosts";
+import { buildNewPostsDigestEmail, labelForEmailSelections, sendNewPostsDigestEmail } from "@/lib/email/newPosts";
 import { sendEmail } from "@/lib/email/resend";
 import {
   buildConfirmationEmail,
@@ -879,6 +879,34 @@ test("Spanish digest subjects use Spanish area labels", () => {
   assert.equal(labelForEmailSelections(["santa-clara-county"], "es"), "Condado de Santa Clara");
   assert.equal(labelForEmailSelections(["san-mateo-city", "mountain-view"], "es"), "2 áreas de SimpleCity");
   const { subject } = buildNewPostsDigestEmail({
+    cards: [],
+    appUrl: "https://simplecity.app",
+    selectionLabel: "Santa Clara County",
+    spanishSelectionLabel: "Condado de Santa Clara"
+  });
+  assert.match(subject, /para Condado de Santa Clara$/);
+});
+
+test("the digest that is sent uses the Spanish area label in its subject", async (t) => {
+  const originalFetch = globalThis.fetch;
+  const originalEnv = { key: process.env.RESEND_API_KEY, from: process.env.RESEND_FROM_EMAIL };
+  t.after(() => {
+    globalThis.fetch = originalFetch;
+    if (originalEnv.key === undefined) delete process.env.RESEND_API_KEY;
+    else process.env.RESEND_API_KEY = originalEnv.key;
+    if (originalEnv.from === undefined) delete process.env.RESEND_FROM_EMAIL;
+    else process.env.RESEND_FROM_EMAIL = originalEnv.from;
+  });
+  process.env.RESEND_API_KEY = "test-key";
+  process.env.RESEND_FROM_EMAIL = "SimpleCity <updates@example.com>";
+  let subject = "";
+  globalThis.fetch = (async (_url, init) => {
+    subject = JSON.parse(String(init?.body)).subject;
+    return Response.json({ id: "email-1" });
+  }) as typeof fetch;
+
+  await sendNewPostsDigestEmail({
+    to: "resident@example.com",
     cards: [],
     appUrl: "https://simplecity.app",
     selectionLabel: "Santa Clara County",

@@ -375,6 +375,7 @@ export async function sendNewPostsDigestEmail({
   cards,
   appUrl,
   selectionLabel,
+  spanishSelectionLabel,
   unsubscribeUrl,
   idempotencyKey
 }: SendNewPostsDigestInput): Promise<SendEmailResult> {
@@ -382,6 +383,7 @@ export async function sendNewPostsDigestEmail({
     cards,
     appUrl,
     selectionLabel,
+    spanishSelectionLabel,
     unsubscribeUrl
   });
 
