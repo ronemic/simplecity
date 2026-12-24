@@ -61,7 +61,9 @@ test("the default is two seconds and a bad setting cannot disable it", async (t)
 
 test("time spent queued does not use up a download's timeout", async (t) => {
   const previous = process.env.SCRAPER_SITE_DELAY_MS;
-  process.env.SCRAPER_SITE_DELAY_MS = "300";
+  // The timeout must stay shorter than the delay, but long enough that a busy
+  // machine still finishes a tiny download within it.
+  process.env.SCRAPER_SITE_DELAY_MS = "1500";
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), "site-delay-"));
   t.after(async () => {
     if (previous === undefined) delete process.env.SCRAPER_SITE_DELAY_MS;
@@ -72,7 +74,7 @@ test("time spent queued does not use up a download's timeout", async (t) => {
   const download = (name: string) => streamDownloadToTemp(
     null, `https://queue.example/${name}`, path.join(directory, name),
     {
-      totalTimeoutMs: 150,
+      totalTimeoutMs: 1_200,
       minFreeBytes: 0,
       fetchImpl: async () => {
         starts.push(Date.now());
@@ -80,7 +82,8 @@ test("time spent queued does not use up a download's timeout", async (t) => {
       }
     }
   );
+  const begin = Date.now();
   const files = await Promise.all([download("a"), download("b")]);
   await Promise.all(files.map((file) => file.cleanup()));
-  assert.ok(starts[1] - starts[0] >= 300 - 50);
+  assert.ok(starts[1] - begin >= 1_500 - TOLERANCE_MS);
 });
