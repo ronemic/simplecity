@@ -7,7 +7,7 @@ test("upcoming-first pages show every decision once", async (t) => {
   Object.assign(globalThis, {
     AsyncLocalStorage,
     __incrementalCache: {
-      generateCacheKey: async (key: string) => key,
+      generateSimpleCacheKey: async (key: string) => key,
       get: async () => null,
       set: async () => undefined,
       isOnDemandRevalidate: false
