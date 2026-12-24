@@ -5,6 +5,7 @@ import { Loader2, MapPin } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
+import { EmptyState } from "@/components/EmptyState";
 import type { DecisionMapPoint } from "@/lib/types";
 import { normalizeDecisionMapTimeframe, type DecisionMapTimeframe } from "@/lib/maps/timeframe";
 
@@ -186,17 +187,14 @@ export function DecisionMapPanel({
 
   if (!mapStarted && points.length === 0) {
     return (
-      <div className="quiet-card p-8 text-center">
-        <MapPin aria-hidden className="mx-auto h-7 w-7 text-black/35" />
-        <h3 className="mt-3 text-lg font-black text-ink">
-          {locale === "es" ? "No hay ubicaciones verificadas" : "No verified locations for these decisions"}
-        </h3>
-        <p className="mt-2 text-sm text-black/60">
-          {locale === "es"
+      <EmptyState
+        title={locale === "es" ? "No hay ubicaciones verificadas" : "No verified locations for these decisions"}
+        description={
+          locale === "es"
             ? "Las decisiones sin una dirección precisa permanecen disponibles en la lista."
-            : "Decisions without a precise address remain available in the list."}
-        </p>
-      </div>
+            : "Decisions without a precise address remain available in the list."
+        }
+      />
     );
   }
 

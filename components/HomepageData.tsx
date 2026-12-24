@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { ArrowRight, CalendarDays } from "lucide-react";
+import { EmptyState } from "@/components/EmptyState";
 import { SummaryCard } from "@/components/SummaryCard";
 import {
   getJurisdictionDisplayLabel,
@@ -401,18 +402,16 @@ export function HomepageDataContent({
             <SummaryCard key={card.id} card={card} locale={locale} expandOnOutcome={false} />
           ))}
           {cards.length === 0 ? (
-            <div className="quiet-card p-8 text-center">
-              <h3 className="text-lg font-semibold text-ink">
-                {hasSearch ? t(locale, "noMatchingDecisions") : t(locale, "noCardsYet")}
-              </h3>
-              <p className="mt-2 text-sm leading-6 text-black/70">
-                {hasSearch
+            <EmptyState
+              title={hasSearch ? t(locale, "noMatchingDecisions") : t(locale, "noCardsYet")}
+              description={
+                hasSearch
                   ? t(locale, "trySearching")
                   : locale === "es"
                     ? `Las tarjetas de agenda oficiales de ${jurisdictionLabel} aparecerán aquí cuando se publiquen.`
-                    : `Once the scraper and summarizer run, official ${jurisdictionLabel} agenda cards will appear here.`}
-              </p>
-            </div>
+                    : `Once the scraper and summarizer run, official ${jurisdictionLabel} agenda cards will appear here.`
+              }
+            />
           ) : null}
         </div>
         {!hasSearch && availableCardCount > cards.length ? (

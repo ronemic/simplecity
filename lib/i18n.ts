@@ -94,6 +94,7 @@ type TranslationKey =
   | "subscribeSearchAreas"
   | "subscribeSearchPlaceholder"
   | "subscribeNoMatches"
+  | "subscribeTryDifferentArea"
   | "subscribeSelected"
   | "subscribeSelectedOne"
   | "subscribeAreaOne"
@@ -191,7 +192,7 @@ const translations: Record<Locale, Record<TranslationKey, string>> = {
     noCardsYet: "No cards yet",
     noDecisionsYet: "No decisions yet",
     noMatchingDecisions: "No matching decisions",
-    noMatchingMeetings: "No meetings match your search",
+    noMatchingMeetings: "No matching meetings",
     noMeetingsForDay: "No meetings are listed for this day with the current search.",
     noSourceDocuments: "No source documents are stored for this meeting yet.",
     noCommentOptionListed: "No comment option listed",
@@ -228,7 +229,8 @@ const translations: Record<Locale, Record<TranslationKey, string>> = {
     subscribeCountyGovernment: "County government meetings",
     subscribeSearchAreas: "Search areas",
     subscribeSearchPlaceholder: "Search cities, counties, schools",
-    subscribeNoMatches: "No areas match that search.",
+    subscribeNoMatches: "No matching areas",
+    subscribeTryDifferentArea: "Try a different city, county, or school district.",
     subscribeSelected: "selected",
     subscribeSelectedOne: "selected",
     subscribeAreaOne: "area",
@@ -330,7 +332,7 @@ const translations: Record<Locale, Record<TranslationKey, string>> = {
     noCardsYet: "Aún no hay tarjetas",
     noDecisionsYet: "Aún no hay decisiones",
     noMatchingDecisions: "No hay decisiones coincidentes",
-    noMatchingMeetings: "No hay reuniones que coincidan con tu búsqueda",
+    noMatchingMeetings: "No hay reuniones coincidentes",
     noMeetingsForDay: "No hay reuniones indicadas para este día con la búsqueda actual.",
     noSourceDocuments: "Aún no hay documentos fuente guardados para esta reunión.",
     noCommentOptionListed: "No se indica opción para comentar",
@@ -367,7 +369,8 @@ const translations: Record<Locale, Record<TranslationKey, string>> = {
     subscribeCountyGovernment: "Reuniones del gobierno del condado",
     subscribeSearchAreas: "Buscar áreas",
     subscribeSearchPlaceholder: "Busca ciudades, condados, escuelas",
-    subscribeNoMatches: "Ningún área coincide con esa búsqueda.",
+    subscribeNoMatches: "No hay áreas coincidentes",
+    subscribeTryDifferentArea: "Prueba con otra ciudad, condado o distrito escolar.",
     subscribeSelected: "seleccionadas",
     subscribeSelectedOne: "seleccionada",
     subscribeAreaOne: "área",

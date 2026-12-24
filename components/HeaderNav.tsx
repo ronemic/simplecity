@@ -538,7 +538,7 @@ function JurisdictionMenu({
       >
         {options.length === 0 ? (
           <p className="px-4 py-3 text-sm font-medium text-black/55">
-            {locale === "es" ? "Ningún área coincide." : "No matching areas."}
+            {locale === "es" ? "No hay áreas coincidentes" : "No matching areas"}
           </p>
         ) : null}
         {options.map((jurisdiction, index) => {

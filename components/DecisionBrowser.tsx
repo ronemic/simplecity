@@ -6,6 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, useTransition, type ReactNode } from "react";
 import { DecisionFilters } from "@/components/DecisionFilters";
 import { DecisionSearchForm } from "@/components/DecisionSearchForm";
+import { EmptyState } from "@/components/EmptyState";
 import { PaginationJumpForm } from "@/components/PaginationJumpForm";
 import { SummaryCard } from "@/components/SummaryCard";
 import { type Locale, t } from "@/lib/i18n";
@@ -378,16 +379,18 @@ export function DecisionBrowser({
                 <SummaryCard key={card.id} card={card} highlight={highlight} locale={locale} />
               ))}
               {cards.length === 0 ? (
-                <div className="quiet-card p-8 text-center">
-                  <h3 className="text-lg font-semibold text-ink">
-                    {initialSearch || selectedCategory || selectedResult
+                <EmptyState
+                  title={
+                    initialSearch || selectedCategory || selectedResult
                       ? t(locale, "noMatchingDecisions")
-                      : t(locale, "noDecisionsYet")}
-                  </h3>
-                  <p className="mt-2 text-sm leading-6 text-black/70">
-                    {initialSearch || selectedCategory || selectedResult ? t(locale, "tryChangingFilters") : emptyDescription}
-                  </p>
-                </div>
+                      : t(locale, "noDecisionsYet")
+                  }
+                  description={
+                    initialSearch || selectedCategory || selectedResult
+                      ? t(locale, "tryChangingFilters")
+                      : emptyDescription
+                  }
+                />
               ) : null}
             </div>
           )}

@@ -2,6 +2,7 @@
 
 import { CheckCircle2, ChevronDown, Loader2, Mail, Search, Send, X, XCircle } from "lucide-react";
 import { FormEvent, useMemo, useState } from "react";
+import { EmptyState } from "@/components/EmptyState";
 import { t, type Locale } from "@/lib/i18n";
 import { subscribeLimitMessage } from "@/lib/email/subscribeLimitMessage";
 
@@ -395,9 +396,10 @@ export function SubscribeForm({
         </div>
 
         {nothingMatches ? (
-          <p className="rounded-lg border border-dashed border-black/15 px-4 py-6 text-center text-sm font-semibold text-black/60">
-            {t(locale, "subscribeNoMatches")}
-          </p>
+          <EmptyState
+            title={t(locale, "subscribeNoMatches")}
+            description={t(locale, "subscribeTryDifferentArea")}
+          />
         ) : (
           <div className="grid gap-2.5">
             {visibleStandalone.length > 0 ? (
