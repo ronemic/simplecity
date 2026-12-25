@@ -1284,7 +1284,15 @@ export async function upsertMeetings(
       }))
     );
 
-    for (const batch of documentWriteBatches(documentRows)) {
+    // A bulk upsert writes every column any of its rows has, and stores null where
+    // a row lacks it. Rows without text go separately, so that a file that could
+    // not be read today keeps the text saved earlier.
+    const hasText = (row: (typeof documentRows)[number]) => "extracted_text" in row;
+    const documentBatches = [
+      ...documentWriteBatches(documentRows.filter(hasText)),
+      ...documentWriteBatches(documentRows.filter((row) => !hasText(row)))
+    ];
+    for (const batch of documentBatches) {
       const { error: docError } = await retryTransientSupabaseWrite(
         () => supabase.from("documents").upsert(
           batch,

@@ -662,7 +662,8 @@ export function publicAgendaTitle(card: SummaryCardRow, locale: "en" | "es" = "e
 
   const title = cleanAgendaTitle(agendaItem)
     .replace(/\bEstablish Nominating Ad Hoc Committee\b/i, "Create a temporary nominating committee")
-    .replace(/\bAd Hoc\b/g, "temporary")
+    // Spanish uses "ad hoc" too; the English word must not land in a Spanish title.
+    .replace(/\bAd Hoc\b/g, (words) => (locale === "es" ? words : "temporary"))
     .replace(/\bApprove Consent Calendar minutes from\b/i, "Approve minutes from")
     .replace(/\bRecognize\b/i, "Ceremonial recognition:")
     .replace(/\bPersonnel Board Appeal Hearing Cancellation\b/i, "Canceled personnel appeal hearing");

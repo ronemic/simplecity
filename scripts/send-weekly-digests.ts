@@ -312,7 +312,11 @@ async function attachDecisionOutcomes(
   return cards.map((card) => ({ ...card, outcome: outcomes.get(card.id) || null }));
 }
 
-async function cardsForSubscription(subscription: EmailSubscriptionRow) {
+/**
+ * Stops at the run's start, which becomes the subscription's next lower bound.
+ * A card saved during the run waits for the next digest instead of being in both.
+ */
+async function cardsForSubscription(subscription: EmailSubscriptionRow, runStartedAt: string) {
   const jurisdiction = getJurisdictionBySlug(subscription.jurisdiction_slug);
   if (!jurisdiction) throw new Error(`Unknown jurisdiction: ${subscription.jurisdiction_slug}`);
 
@@ -326,6 +330,7 @@ async function cardsForSubscription(subscription: EmailSubscriptionRow) {
       .eq("jurisdiction_slug", subscription.jurisdiction_slug)
       .eq("is_published", true)
       .gt("created_at", sentAt)
+      .lte("created_at", runStartedAt)
       .gte("meetings.meeting_datetime", meetingCutoff.toISOString())
       .order("created_at", { ascending: false })
       .limit(DIGEST_CANDIDATE_CARD_LIMIT),
@@ -334,6 +339,7 @@ async function cardsForSubscription(subscription: EmailSubscriptionRow) {
       .select(DIGEST_DECISION_OUTCOME_COLUMNS)
       .eq("jurisdiction_slug", subscription.jurisdiction_slug)
       .gt("created_at", sentAt)
+      .lte("created_at", runStartedAt)
       .order("created_at", { ascending: false })
       .limit(DIGEST_CANDIDATE_CARD_LIMIT)
   ]);
@@ -393,7 +399,9 @@ async function sendDigestForSubscriber(
   options: DigestOptions
 ) {
   const subscriptions = subscriber.email_subscriptions || [];
-  const batches = await loadDigestBatches(subscriptions, cardsForSubscription);
+  const batches = await loadDigestBatches(subscriptions, (subscription) =>
+    cardsForSubscription(subscription, options.runStartedAt)
+  );
   const updatedBatches = batches.filter((batch) => batch.cards.length > 0);
   const cards = selectDigestCards(
     uniqueCards(updatedBatches.flatMap((batch) => batch.cards)),
@@ -500,6 +508,7 @@ async function main() {
     } catch (error) {
       failureCount += 1;
       console.error("Failed to send a subscriber digest. Details were omitted from public logs.");
+      if (options.dryRun) continue;
       await recordDigestDelivery({
         subscriberId: subscriber.id,
         jurisdictionSlugs: (subscriber.email_subscriptions || []).map(

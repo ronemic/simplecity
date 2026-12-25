@@ -16,6 +16,7 @@ import {
   createStreamDownloadBudget,
   streamDownloadToTemp
 } from "@/lib/scraper/streamDownload";
+import { retryInitialNavigation } from "@/lib/scraper/navigation";
 import { waitForSite } from "@/lib/scraper/siteDelay";
 
 type AgendaOnlineRow = {
@@ -343,6 +344,9 @@ export async function resolveDocumentStreams(context: BrowserContext, meetings: 
   for (const meeting of meetings) {
     for (const document of meeting.documents) {
       const source = new URL(document.url);
+      // The minutes archive is another system with nothing to resolve. Asking it
+      // let an outage there end the whole run.
+      if (source.hostname === "documents.redwoodcity.org") continue;
       const meetingId = source.searchParams.get("meetingId") || "0";
       const documentType = source.searchParams.get("documentType") || "1";
       const itemId = source.searchParams.get("itemId") || "0";
@@ -353,10 +357,12 @@ export async function resolveDocumentStreams(context: BrowserContext, meetings: 
       const invokePath = isAttachment
         ? `/AgendaOnline/Documents/InvokeDownloadAttachment/${encodeURIComponent(documentName)}?meetingId=${meetingId}&itemId=${itemId}&publishId=${publishId}&isSection=${isSection}&documentType=${documentType}`
         : `/AgendaOnline/Documents/InvokeDownloadMeetingDocument/${encodeURIComponent(documentName)}?meetingId=${meetingId}&documentType=${documentType}`;
-      await waitForSite(source.origin);
-      const response = await context.request.post(new URL(invokePath, source.origin).toString(), {
-        headers: { Referer: document.url }
-      });
+      const response = await retryInitialNavigation(async () => {
+        await waitForSite(source.origin);
+        return context.request.post(new URL(invokePath, source.origin).toString(), {
+          headers: { Referer: document.url }
+        });
+      }, { label: `Agenda Online document for ${meeting.title}` });
       if (!response.ok()) continue;
       const stream = await response.json().catch(() => null) as null | {
         DocumentName?: string;
@@ -412,8 +418,10 @@ export async function discoverAgendaOnlineAttachments(
     const agendaUrl = new URL("/AgendaOnline/Meetings/ViewMeetingAgenda", detailsUrl.origin);
     agendaUrl.searchParams.set("meetingId", meetingId);
     agendaUrl.searchParams.set("type", "agenda");
-    await waitForSite(agendaUrl.toString());
-    await page.goto(agendaUrl.toString(), { waitUntil: "domcontentloaded", timeout: 60_000 });
+    await retryInitialNavigation(async () => {
+      await waitForSite(agendaUrl.toString());
+      await page.goto(agendaUrl.toString(), { waitUntil: "domcontentloaded", timeout: 60_000 });
+    }, { label: `Agenda Online agenda for ${meeting.title}`, log: options.log });
     await page.evaluate("globalThis.__name = (value) => value");
     const itemLinks = await page.evaluate(() => Array.from(document.querySelectorAll("a[href]"))
       .flatMap((anchor) => {

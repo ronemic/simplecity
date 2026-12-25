@@ -203,6 +203,22 @@ export function spanishDateToEnglish(value: string) {
   return match[3] ? `${month} ${match[1]}, ${match[3]}` : `${month} ${match[1]}`;
 }
 
+const YEARLESS_DATE_PATTERN =
+  /\b(Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sept?(?:ember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\.?\s+(\d{1,2})\b/;
+
+/**
+ * Month and day of text that gives no year, such as "Noon on Monday, May 11".
+ * `new Date` would read it in the machine's own zone: a day early on a server
+ * running in UTC. The result is noon UTC, the same day in Pacific time.
+ */
+function parseYearlessDate(value: string) {
+  if (/\d{4}/.test(value)) return null;
+  const match = value.match(YEARLESS_DATE_PATTERN);
+  if (!match) return null;
+  // Any leap year, so that February 29 exists.
+  return new Date(Date.UTC(2000, MONTH_INDEX[match[1].slice(0, 3).toLowerCase()] - 1, Number(match[2]), 12));
+}
+
 function parseDisplayDate(value: string) {
   const parsedValue = parseMeetingDate(value) || value;
   const parsed = new Date(parsedValue);
@@ -302,7 +318,7 @@ export function formatCompactDisplayDate(
 
   // Translated text carries Spanish dates; read them as the English form.
   const value = iso ? rawValue : spanishDateToEnglish(rawValue) || rawValue;
-  const parsed = parseDisplayDate(value);
+  const parsed = parseYearlessDate(value) || parseDisplayDate(value);
   if (parsed) {
     return new Intl.DateTimeFormat(locale === "es" ? "es-US" : "en-US", {
       timeZone: CIVIC_TIME_ZONE,

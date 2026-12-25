@@ -643,7 +643,10 @@ export async function discoverPrimeGovAgendaAttachments(
   if (!htmlAgenda) return { attachmentsAdded: 0, itemsWithAttachments: 0 };
   const page = await context.newPage();
   try {
-    await navigatePrimeGovContentPage(page, htmlAgenda.url);
+    await retryInitialNavigation(() => navigatePrimeGovContentPage(page, htmlAgenda.url), {
+      label: `PrimeGov agenda for ${meeting.title}`,
+      log: options.log
+    });
     const rows = await extractPrimeGovAttachmentRows(page);
     const discoveries = (await mapWithConcurrency(rows, 4, async (row) => {
       if (options.shouldStop?.()) return null;

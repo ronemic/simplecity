@@ -19,6 +19,35 @@ import {
 import type { Locale } from "@/lib/i18n";
 import type { SummaryCardRow } from "@/lib/types";
 
+/** A followed decision that was not loaded. Only a successful check can say it is gone. */
+export function UnloadedFollow({
+  follow,
+  checkFailed,
+  locale
+}: {
+  follow: Pick<FollowedCard, "cardId" | "title">;
+  checkFailed: boolean;
+  locale: Locale;
+}) {
+  return (
+    <div className="quiet-card flex flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-5">
+      <span className="min-w-0">
+        <span className="line-clamp-2 text-sm font-black leading-5 text-ink">
+          {follow.title || (locale === "es" ? "Decisión" : "Decision")}
+        </span>
+        {checkFailed ? null : (
+          <span className="mt-0.5 block text-xs font-semibold text-black/50">
+            {locale === "es" ? "Esta decisión ya no está disponible." : "This decision is no longer available."}
+          </span>
+        )}
+      </span>
+      <button type="button" className="action-secondary-sm" onClick={() => unfollowCard(follow.cardId)}>
+        {locale === "es" ? "Dejar de seguir" : "Unfollow"}
+      </button>
+    </div>
+  );
+}
+
 export function FollowingList({ locale }: { locale: Locale }) {
   const [follows, setFollows] = useState<FollowedCard[]>([]);
   // Results are tagged with the ID set they answer, so "loading" is simply
@@ -148,7 +177,7 @@ export function FollowingList({ locale }: { locale: Locale }) {
             ? locale === "es"
               ? `${updatedCount} con cambios desde tu última visita`
               : `${updatedCount} with changes since your last visit`
-            : locale === "es"
+            : error ? null : locale === "es"
               ? "Sin cambios desde tu última visita"
               : "No changes since your last visit"}
         </p>
@@ -168,22 +197,12 @@ export function FollowingList({ locale }: { locale: Locale }) {
           if (!card) {
             if (loading) return null;
             return (
-              <div
+              <UnloadedFollow
                 key={follow.cardId}
-                className="quiet-card flex flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-5"
-              >
-                <span className="min-w-0">
-                  <span className="line-clamp-2 text-sm font-black leading-5 text-ink">
-                    {follow.title || (locale === "es" ? "Decisión" : "Decision")}
-                  </span>
-                  <span className="mt-0.5 block text-xs font-semibold text-black/50">
-                    {locale === "es" ? "Esta decisión ya no está disponible." : "This decision is no longer available."}
-                  </span>
-                </span>
-                <button type="button" className="action-secondary-sm" onClick={() => unfollowCard(follow.cardId)}>
-                  {locale === "es" ? "Dejar de seguir" : "Unfollow"}
-                </button>
-              </div>
+                follow={follow}
+                checkFailed={Boolean(error)}
+                locale={locale}
+              />
             );
           }
 

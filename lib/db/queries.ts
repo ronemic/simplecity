@@ -1834,7 +1834,7 @@ const getCachedDecisionMapPoints = unstable_cache(
           (card.status === "Upcoming vote" && card.meetings?.status === "Past" ? "awaiting" : null);
         return [{
           id: card.id,
-          title: cardShareTitle(card),
+          title: cardShareTitle(card, locale),
           jurisdiction: cardJurisdictionLabel(card, locale),
           latitude,
           longitude,
