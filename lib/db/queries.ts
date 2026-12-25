@@ -52,11 +52,6 @@ import { isUpcomingMeetingDate, meetingDateParts } from "@/lib/utils/date";
 import {
   decisionCardSearchFilters,
   decisionMeetingSearchFilters,
-  decisionSearchTokens,
-  matchesDecisionFilters,
-  matchesDecisionPeriod,
-  normalizedDecisionSearchFields,
-  normalizedTextMatchesSearchTokens,
   type DecisionPeriod,
   type DecisionSort
 } from "@/lib/utils/decisionFilters";
@@ -85,7 +80,7 @@ import {
 } from "@/lib/utils/santaBarbaraBody";
 import { decisionMapCutoff, type DecisionMapTimeframe } from "@/lib/maps/timeframe";
 import { readAllPages } from "@/lib/db/readAllPages";
-import { VersionedCache } from "@/lib/db/versionedCache";
+import { decisionSearchFilters } from "@/lib/db/decisionSearchQuery";
 
 const PUBLIC_CARD_MEETING_COLUMNS =
   "id,jurisdiction_name,jurisdiction_slug,platform,title,meeting_type,date_text,time_text,meeting_datetime,status,updated_at";
@@ -123,7 +118,6 @@ const PUBLIC_SUMMARY_CARD_COLUMNS = [
 ].join(",");
 const PUBLIC_SUMMARY_CARD_SELECT = `${PUBLIC_SUMMARY_CARD_COLUMNS},meetings(${PUBLIC_CARD_MEETING_COLUMNS})`;
 const PAGED_PUBLIC_SUMMARY_CARD_SELECT = `${PUBLIC_SUMMARY_CARD_COLUMNS},decision_sort_at,meetings(${PUBLIC_CARD_MEETING_COLUMNS})`;
-const PAGED_PUBLIC_SUMMARY_CARD_INNER_MEETING_SELECT = `${PUBLIC_SUMMARY_CARD_COLUMNS},decision_sort_at,meetings!inner(${PUBLIC_CARD_MEETING_COLUMNS})`;
 const PUBLIC_DECISION_MAP_SELECT = [
   PUBLIC_SUMMARY_CARD_COLUMNS,
   "decision_sort_at",
@@ -205,8 +199,7 @@ type AdjacentMeetings = {
   olderMeeting: MeetingRow | null;
 };
 
-type DecisionCardPageFilters = {
-  selection: JurisdictionSelection;
+type DecisionCardFilters = {
   locale: Locale;
   search: string;
   category?: CategoryName;
@@ -218,8 +211,6 @@ type DecisionCardPageFilters = {
    * upcoming meetings (soonest first) or only every other card (newest first).
    */
   segment?: "upcoming" | "rest";
-  page: number;
-  pageSize: number;
 };
 
 export type DecisionCardPageResult = {
@@ -749,9 +740,6 @@ async function loadPublishedCardRowsForJurisdiction(
     limit?: number;
     splitUpcoming?: boolean;
     category?: CategoryName;
-    allPages?: boolean;
-    /** With allPages: return rows as stored, without the time-dependent meeting status. */
-    asStored?: boolean;
   } = {}
 ) {
   // Ordered by decision date, not row-creation date.
@@ -818,29 +806,6 @@ async function loadPublishedCardRowsForJurisdiction(
   }
 
   const limit = options.limit;
-
-  if (options.allPages) {
-    // The default PostgREST response stops at 1,000 rows. Search needs the
-    // complete set before it can match rendered (and translated) card text.
-    const fetchAll = (orderByDecisionDate: boolean) =>
-      readAllPages<SummaryCardRow>(async (from, to) => {
-        const { data, error } = await buildQuery(orderByDecisionDate)
-          .order("id", { ascending: false })
-          .range(from, to);
-        return { data: data as unknown as SummaryCardRow[] | null, error };
-      });
-
-    let rows: SummaryCardRow[];
-    try {
-      rows = await fetchAll(true);
-    } catch (error) {
-      if (!isMissingDecisionSortColumn(error)) throw error;
-      rows = await fetchAll(false);
-    }
-
-    if (options.asStored) return rows;
-    return rows.map((row) => withCardJurisdictionFallback(row, jurisdiction));
-  }
 
   if (options.splitUpcoming && limit) {
     const cutoff = new Date().toISOString();
@@ -1420,21 +1385,18 @@ async function getSantaBarbaraMeetingIdsForBody(
  * meetings dated today or later, or undated, can be effectively upcoming, and
  * that set is small, so resolve it exactly here and filter cards by ID.
  */
-async function getEffectivelyUpcomingMeetingIds(
-  supabase: SupabaseClient,
-  jurisdiction: JurisdictionConfig
-) {
+async function getEffectivelyUpcomingMeetingIds(project: JurisdictionProject) {
   const { startIso } = civicDayBounds();
-  const { data, error } = await supabase
+  const { data, error } = await project.supabase
     .from("meetings")
     .select("id,status,meeting_datetime,date_text,time_text")
-    .eq("jurisdiction_slug", jurisdiction.slug)
+    .in("jurisdiction_slug", projectSlugs(project))
     .in("status", ["Upcoming", "Past"])
     .or(`meeting_datetime.gte.${startIso},and(status.eq.Upcoming,meeting_datetime.is.null)`)
     .limit(1000);
 
   if (error) {
-    logQueryError(`Failed to load ${jurisdiction.name} upcoming meetings`, error);
+    logQueryError(`Failed to load ${projectLabel(project)} upcoming meetings`, error);
     return null;
   }
 
@@ -1444,136 +1406,220 @@ async function getEffectivelyUpcomingMeetingIds(
     .filter((id): id is string => Boolean(id));
 }
 
-async function loadDecisionCardCandidatesForJurisdiction(
-  {
-    jurisdiction,
-    supabase
-  }: {
-    jurisdiction: JurisdictionConfig;
-    supabase: SupabaseClient;
-  },
-  filters: Omit<DecisionCardPageFilters, "selection" | "locale">,
-  range: { from: number; to: number }
-): Promise<{ cards: SummaryCardRow[]; count: number; paginationSupported: boolean }> {
-  const search = normalizeSearch(filters.search);
-  const pattern = toIlikePattern(search);
-  const meetingIds = pattern
-    ? await getMatchingMeetingIdsForSearch(
-        supabase,
-        jurisdiction.slug,
-        jurisdiction.name,
-        pattern
-      )
-    : [];
-  const bodyMeetingIds =
-    jurisdiction.slug === "santa-barbara-county" && filters.body
-      ? await getSantaBarbaraMeetingIdsForBody(supabase, filters.body)
-      : null;
-  if (bodyMeetingIds && bodyMeetingIds.length === 0) {
-    return { cards: [] as SummaryCardRow[], count: 0, paginationSupported: true };
-  }
-  const needsUpcomingIds = Boolean(filters.period || filters.segment);
+const SANTA_BARBARA_BODY_MEETING_TYPES: Record<Exclude<SantaBarbaraBodyView, "all">, string> = {
+  board: "%Board of Supervisors%",
+  planning: "%Planning Commission%"
+};
+
+// Enough of a card to order it among cards from other databases.
+const DECISION_ORDER_COLUMNS = "id,jurisdiction_slug,is_featured,decision_sort_at,created_at,updated_at";
+const DECISION_ORDER_MEETING_COLUMNS = "id,status,meeting_datetime,date_text,time_text";
+// PostgREST returns at most this many rows per request.
+const DATABASE_PAGE_SIZE = 1_000;
+const STATEMENT_TIMEOUT_CODE = "57014";
+
+/**
+ * One database's cards for a decisions page, matched, ordered and counted by the
+ * database. `columns: "order"` returns only what is needed to rank them.
+ */
+async function loadDecisionCards(
+  project: JurisdictionProject,
+  filters: DecisionCardFilters,
+  range: { from: number; to: number },
+  columns: "all" | "order" = "all"
+): Promise<{ cards: SummaryCardRow[]; count: number }> {
+  const { supabase } = project;
+  const none = { cards: [] as SummaryCardRow[], count: 0 };
+  const unavailable = () => {
+    // An empty list would read as "nothing matches" and be cached as the answer.
+    if (filters.search || filters.result) throw new Error("Decision search is unavailable");
+    return none;
+  };
+  const search = filters.search ? decisionSearchFilters(filters.search, filters.locale) : null;
+  // A result is only awaited once the meeting is over.
+  const pastOnly = filters.period === "past" || filters.result === "awaiting";
+  const needsUpcomingIds = Boolean(filters.period || filters.segment || pastOnly);
   const upcomingMeetingIds = needsUpcomingIds
-    ? await getEffectivelyUpcomingMeetingIds(supabase, jurisdiction)
+    ? await getEffectivelyUpcomingMeetingIds(project)
     : null;
-  if (needsUpcomingIds && !upcomingMeetingIds) {
-    return { cards: [] as SummaryCardRow[], count: 0, paginationSupported: true };
-  }
-  if (filters.segment === "upcoming" && upcomingMeetingIds?.length === 0) {
-    return { cards: [] as SummaryCardRow[], count: 0, paginationSupported: true };
-  }
-  let query = supabase
-    .from("summary_cards")
-    .select(
-      filters.period === "past"
-        ? PAGED_PUBLIC_SUMMARY_CARD_INNER_MEETING_SELECT
-        : PAGED_PUBLIC_SUMMARY_CARD_SELECT,
-      { count: "exact" }
-    )
-    .eq("jurisdiction_slug", jurisdiction.slug)
-    .eq("is_published", true);
+  if (needsUpcomingIds && !upcomingMeetingIds) return unavailable();
+  if (filters.segment === "upcoming" && upcomingMeetingIds?.length === 0) return none;
 
-  // Mirrors matchesDecisionPeriod against the effective meeting status.
-  if (filters.period === "upcoming" && upcomingMeetingIds) {
-    query = upcomingMeetingIds.length > 0
-      ? query.or(`status.eq."Upcoming vote",meeting_id.in.(${upcomingMeetingIds.join(",")})`)
-      : query.eq("status", "Upcoming vote");
-  }
+  const bodyMeetingType =
+    filters.body && filters.body !== "all" ? SANTA_BARBARA_BODY_MEETING_TYPES[filters.body] : null;
+  const meetingJoin = pastOnly || bodyMeetingType ? "meetings!inner" : "meetings";
+  const select = [
+    columns === "all"
+      ? `${PUBLIC_SUMMARY_CARD_COLUMNS},decision_sort_at,${meetingJoin}(${PUBLIC_CARD_MEETING_COLUMNS})`
+      : `${DECISION_ORDER_COLUMNS},${meetingJoin}(${DECISION_ORDER_MEETING_COLUMNS})`,
+    // Joined only to filter on; removed from the rows below.
+    ...(filters.result === "awaiting" ? ["matched_outcome:decision_outcomes(kind)"] : []),
+    ...(filters.result && filters.result !== "awaiting"
+      ? ["matched_outcome:decision_outcomes!inner(kind)"]
+      : []),
+    ...(search?.untranslatedText
+      ? [
+          "matched_translation:summary_card_translations(locale)",
+          "any_translation:summary_card_translations(locale)"
+        ]
+      : [])
+  ].join(",");
 
-  if (filters.period === "past" && upcomingMeetingIds) {
-    query = query.in("meetings.status", ["Upcoming", "Past"]);
-    if (upcomingMeetingIds.length > 0) {
-      query = query.not("meeting_id", "in", `(${upcomingMeetingIds.join(",")})`);
+  const buildPageQuery = (from: number, to: number) => {
+    let query = supabase
+      .from("summary_cards")
+      .select(select, { count: "exact" })
+      .in("jurisdiction_slug", projectSlugs(project))
+      .eq("is_published", true);
+
+    // Mirrors matchesDecisionPeriod against the effective meeting status.
+    if (filters.period === "upcoming" && upcomingMeetingIds) {
+      query = upcomingMeetingIds.length > 0
+        ? query.or(`status.eq."Upcoming vote",meeting_id.in.(${upcomingMeetingIds.join(",")})`)
+        : query.eq("status", "Upcoming vote");
     }
-  }
 
-  // Keyed on the meeting alone, unlike `period`: a card status left at
-  // "Upcoming vote" after its meeting passed would otherwise lead the list.
-  if (filters.segment === "upcoming" && upcomingMeetingIds) {
-    query = query.in("meeting_id", upcomingMeetingIds);
-  }
-  if (filters.segment === "rest" && upcomingMeetingIds && upcomingMeetingIds.length > 0) {
-    query = query.or(`meeting_id.is.null,meeting_id.not.in.(${upcomingMeetingIds.join(",")})`);
-  }
+    if (pastOnly && upcomingMeetingIds) {
+      query = query.in("meetings.status", ["Upcoming", "Past"]);
+      if (upcomingMeetingIds.length > 0) {
+        query = query.not("meeting_id", "in", `(${upcomingMeetingIds.join(",")})`);
+      }
+    }
 
-  if (filters.category) {
-    query = query.contains("category_tags", [filters.category]);
-  }
+    // Keyed on the meeting alone, unlike `period`: a card status left at
+    // "Upcoming vote" after its meeting passed would otherwise lead the list.
+    if (filters.segment === "upcoming" && upcomingMeetingIds) {
+      query = query.in("meeting_id", upcomingMeetingIds);
+    }
+    if (filters.segment === "rest" && upcomingMeetingIds && upcomingMeetingIds.length > 0) {
+      query = query.or(`meeting_id.is.null,meeting_id.not.in.(${upcomingMeetingIds.join(",")})`);
+    }
 
-  if (bodyMeetingIds) {
-    query = query.in("meeting_id", bodyMeetingIds);
-  }
+    if (filters.category) query = query.contains("category_tags", [filters.category]);
 
-  if (pattern) {
-    query = query.or(decisionCardSearchFilters(pattern, meetingIds));
-  }
+    if (bodyMeetingType) {
+      query = query
+        .eq("jurisdiction_slug", "santa-barbara-county")
+        .ilike("meetings.meeting_type", bodyMeetingType);
+    }
 
-  const ordered = filters.segment
-    ? query.order("decision_sort_at", {
-        ascending: filters.segment === "upcoming",
-        nullsFirst: false
-      })
-    : query
-        .order("is_featured", { ascending: false })
-        .order("decision_sort_at", { ascending: false, nullsFirst: false });
-  const { data, error, count } = await ordered
-    .order("created_at", { ascending: false })
-    .order("id", { ascending: false })
-    .range(range.from, range.to);
+    // Mirrors matchesDecisionResultFilter.
+    if (filters.result === "awaiting") {
+      query = query.eq("status", "Upcoming vote").is("matched_outcome", null);
+    } else if (filters.result) {
+      query = query.eq("matched_outcome.kind", filters.result);
+    }
+
+    if (search && !search.untranslatedText) {
+      query = query.or(search.text);
+    } else if (search) {
+      // Search reads what the reader sees: the translation, or the original
+      // text while a card has no translation yet.
+      const translationStatuses = ["machine", "reviewed"];
+      query = query
+        .eq("matched_translation.locale", filters.locale)
+        .in("matched_translation.translation_status", translationStatuses)
+        .or(search.text, { referencedTable: "matched_translation" })
+        .eq("any_translation.locale", filters.locale)
+        .in("any_translation.translation_status", translationStatuses)
+        .or(
+          `matched_translation.not.is.null,and(any_translation.is.null,or(${search.untranslatedText}))`
+        );
+    }
+
+    const ordered = filters.segment
+      ? query.order("decision_sort_at", {
+          ascending: filters.segment === "upcoming",
+          nullsFirst: false
+        })
+      : query
+          .order("is_featured", { ascending: false })
+          .order("decision_sort_at", { ascending: false, nullsFirst: false });
+    return ordered
+      .order("created_at", { ascending: false })
+      .order("id", { ascending: false })
+      .range(from, to);
+  };
+
+  // The databases stop a query after 3 seconds. Reading the text from disk can
+  // take that long once; the next attempt finds it in memory.
+  const readPage = async (from: number, to: number) => {
+    const attempt = await buildPageQuery(from, to);
+    return attempt.error?.code === STATEMENT_TIMEOUT_CODE ? buildPageQuery(from, to) : attempt;
+  };
+
+  const first = await readPage(
+    range.from,
+    Math.min(range.to, range.from + DATABASE_PAGE_SIZE - 1)
+  );
 
   // PostgREST rejects an offset past the last row instead of returning the count.
   // Page 2 of the "upcoming" segment often starts there, and reporting 0 upcoming
   // cards would shift the "rest" segment and skip decisions.
-  if (error?.code === "PGRST103" && filters.segment && range.from > 0) {
-    const firstRow = await loadDecisionCardCandidatesForJurisdiction(
-      { jurisdiction, supabase },
-      filters,
-      { from: 0, to: 0 }
-    );
-    return { ...firstRow, cards: [] as SummaryCardRow[] };
+  if (first.error?.code === "PGRST103" && range.from > 0) {
+    const { count } = await loadDecisionCards(project, filters, { from: 0, to: 0 }, "order");
+    return { cards: [], count };
   }
 
-  if (error) {
-    const paginationSupported = !isMissingDecisionSortColumn(error);
-    if (paginationSupported) {
-      logQueryError(`Failed to load ${jurisdiction.name} decision cards`, error);
-    }
-    return {
-      cards: [] as SummaryCardRow[],
-      count: 0,
-      paginationSupported
-    };
+  const lastRow = Math.min(range.to, (first.count || 0) - 1);
+  const laterStarts: number[] = [];
+  for (let from = range.from + DATABASE_PAGE_SIZE; from <= lastRow; from += DATABASE_PAGE_SIZE) {
+    laterStarts.push(from);
   }
-
-  const rows = ((data || []) as unknown as SummaryCardRow[]).map((row) =>
-    withCardJurisdictionFallback(row, jurisdiction)
+  const later = await Promise.all(
+    laterStarts.map((from) => readPage(from, Math.min(lastRow, from + DATABASE_PAGE_SIZE - 1)))
   );
 
-  return {
-    cards: rows,
-    count: count || 0,
-    paginationSupported: true
-  };
+  const error = [first, ...later].find((result) => result.error)?.error;
+  if (error) {
+    logQueryError(`Failed to load ${projectLabel(project)} decision cards`, error);
+    return unavailable();
+  }
+
+  const resolveJurisdiction = jurisdictionResolver(project.jurisdictions);
+  const cards = [first, ...later]
+    .flatMap((result) => (result.data || []) as unknown as SummaryCardRow[])
+    .map((row) => {
+      const card: SummaryCardRow & Record<string, unknown> = { ...row };
+      delete card.matched_outcome;
+      delete card.matched_translation;
+      delete card.any_translation;
+      return withCardJurisdictionFallback(card, resolveJurisdiction(row.jurisdiction_slug));
+    });
+
+  return { cards, count: first.count || 0 };
+}
+
+/** Replaces cards loaded with `columns: "order"` by their full rows, in the same order. */
+async function loadFullDecisionCards(projects: JurisdictionProject[], ranked: SummaryCardRow[]) {
+  const fullById = new Map<string, SummaryCardRow>();
+  await Promise.all(
+    projects.map(async (project) => {
+      const slugs = new Set<string>(projectSlugs(project));
+      const ids = ranked
+        .filter((card) => slugs.has(String(card.jurisdiction_slug)))
+        .map((card) => card.id);
+      if (ids.length === 0) return;
+
+      const { data, error } = await project.supabase
+        .from("summary_cards")
+        .select(PAGED_PUBLIC_SUMMARY_CARD_SELECT)
+        .in("id", ids);
+      if (error) {
+        logQueryError(`Failed to load ${projectLabel(project)} decision cards`, error);
+        throw new Error("Decision cards are unavailable");
+      }
+
+      const resolveJurisdiction = jurisdictionResolver(project.jurisdictions);
+      for (const row of (data || []) as unknown as SummaryCardRow[]) {
+        fullById.set(
+          row.id,
+          withCardJurisdictionFallback(row, resolveJurisdiction(row.jurisdiction_slug))
+        );
+      }
+    })
+  );
+  return ranked.flatMap((card) => fullById.get(card.id) || []);
 }
 
 async function enrichDecisionPage(
@@ -1597,229 +1643,6 @@ async function enrichDecisionPage(
   return cards.map((card) => enrichedByRow.get(card) || card);
 }
 
-/**
- * Everything decision search needs for one jurisdiction in one language: the
- * published cards as stored (translated for the locale) and which cards have a
- * recorded result.
- *
- * Search matches rendered text, so it needs every card. Downloading them for
- * each new search term took 19-21s in production (47 requests, ~26MB). They are
- * now kept in memory and reused; a small version query, run at most once per
- * cache window, rebuilds a jurisdiction only when its data actually changed.
- */
-type DecisionSearchIndexEntry = {
-  rows: SummaryCardRow[];
-  /** rows[i]'s visible text, already normalized for matching. */
-  searchFields: string[][];
-  outcomeKinds: Map<string, DecisionOutcome["kind"]>;
-};
-
-const DECISION_SEARCH_INDEX_MAX_AGE_MS = 60 * 60 * 1000;
-const decisionSearchIndex = new VersionedCache<DecisionSearchIndexEntry>({
-  checkIntervalMs: PUBLIC_CACHE_REVALIDATE_SECONDS * 1000,
-  maxAgeMs: DECISION_SEARCH_INDEX_MAX_AGE_MS,
-  log: (message) => console.warn(`[SimpleCity] Decision search index: ${message}`)
-});
-
-function isMissingTableError(error: unknown) {
-  if (!error) return false;
-  if (typeof error === "object" && "code" in error && (error as { code?: string }).code === "PGRST205") {
-    return true;
-  }
-  const message = error instanceof Error ? error.message : JSON.stringify(error);
-  return message.includes("Could not find the table");
-}
-
-/** Row count plus latest change: differs after any insert, update or delete. */
-async function tableVersion(
-  label: string,
-  query: PromiseLike<{
-    data: unknown;
-    count: number | null;
-    error: unknown;
-  }>
-) {
-  const { data, count, error } = await query;
-  if (error) {
-    if (isMissingTableError(error)) return `${label}:absent`;
-    throw new Error(`Failed to read ${label} version`);
-  }
-  const latest = Array.isArray(data) ? (data[0] as { updated_at?: string | null } | undefined) : undefined;
-  return `${label}:${count ?? "?"}@${latest?.updated_at ?? ""}`;
-}
-
-async function decisionSearchIndexVersion(
-  supabase: SupabaseClient,
-  jurisdiction: JurisdictionConfig,
-  locale: Locale
-) {
-  const latest = (table: string) =>
-    supabase.from(table).select("updated_at", { count: "exact" });
-  const newestFirst = { ascending: false, nullsFirst: false } as const;
-  const parts = await Promise.all([
-    tableVersion(
-      "cards",
-      latest("summary_cards")
-        .eq("jurisdiction_slug", jurisdiction.slug)
-        .eq("is_published", true)
-        .order("updated_at", newestFirst)
-        .limit(1)
-    ),
-    // Cards embed their meeting's title, date and status.
-    tableVersion(
-      "meetings",
-      latest("meetings")
-        .eq("jurisdiction_slug", jurisdiction.slug)
-        .order("updated_at", newestFirst)
-        .limit(1)
-    ),
-    // Outcomes and translations are read by card id, so they are versioned for
-    // the whole database rather than trusting a jurisdiction column on them.
-    tableVersion("outcomes", latest("decision_outcomes").order("updated_at", newestFirst).limit(1)),
-    // The public role cannot read updated_at on the translation tables, so they
-    // are versioned by row count. That catches new and removed translations. A
-    // translation rewritten in place is missed until the hourly refresh, which
-    // only delays matching on its new wording: the displayed page re-applies
-    // current translations every time.
-    ...(locale === "en"
-      ? []
-      : [
-          tableVersion(
-            "card-translations",
-            supabase
-              .from("summary_card_translations")
-              .select("locale", { count: "exact" })
-              .eq("locale", locale)
-              .limit(1)
-          ),
-          tableVersion(
-            "meeting-translations",
-            supabase
-              .from("meeting_translations")
-              .select("locale", { count: "exact" })
-              .eq("locale", locale)
-              .limit(1)
-          )
-        ])
-  ]);
-  return parts.join("|");
-}
-
-async function loadDecisionOutcomeKinds(supabase: SupabaseClient, rows: SummaryCardRow[]) {
-  const kinds = new Map<string, DecisionOutcome["kind"]>();
-  const results = await Promise.all(
-    chunkValues(
-      rows.map((row) => row.id),
-      TRANSLATION_LOOKUP_BATCH_SIZE
-    ).map((cardIds) =>
-      supabase.from("decision_outcomes").select("summary_card_id,kind").in("summary_card_id", cardIds)
-    )
-  );
-  for (const { data, error } of results) {
-    if (error) {
-      if (isMissingTableError(error)) continue;
-      // Unlike a single page view, this result is kept. Never keep a partial one.
-      throw new Error("Failed to load decision outcomes for the search index");
-    }
-    for (const outcome of (data || []) as Array<Pick<DecisionOutcome, "summary_card_id" | "kind">>) {
-      if (outcome.summary_card_id) kinds.set(outcome.summary_card_id, outcome.kind);
-    }
-  }
-  return kinds;
-}
-
-function loadDecisionSearchIndexEntry(
-  supabase: SupabaseClient,
-  jurisdiction: JurisdictionConfig,
-  locale: Locale
-) {
-  return decisionSearchIndex.get(
-    `${jurisdiction.supabaseUrl || ""}|${jurisdiction.slug}|${locale}`,
-    {
-      version: () => decisionSearchIndexVersion(supabase, jurisdiction, locale),
-      load: async () => {
-        const stored = await loadPublishedCardRowsForJurisdiction(
-          { jurisdiction, supabase },
-          { allPages: true, asStored: true }
-        );
-        const [rows, outcomeKinds] = await Promise.all([
-          applyCardTranslations(supabase, stored, locale),
-          loadDecisionOutcomeKinds(supabase, stored)
-        ]);
-        return { rows, searchFields: rows.map(normalizedDecisionSearchFields), outcomeKinds };
-      }
-    }
-  );
-}
-
-async function loadLegacyDecisionCardPage(
-  selection: JurisdictionSelection,
-  locale: Locale,
-  search: string,
-  category: CategoryName | "",
-  result: DecisionResultFilter | "",
-  body: SantaBarbaraBodyView | "",
-  period: DecisionPeriod | "",
-  page: number,
-  pageSize: number,
-  sort: DecisionSort = "newest"
-): Promise<DecisionCardPageResult> {
-  const offset = (page - 1) * pageSize;
-  const searchTokens = search ? decisionSearchTokens(search) : null;
-  // Search uses rendered text, so the index holds translated rows. The meeting
-  // status that period filters and ordering read depends on the current time,
-  // so it is applied here, per request, not stored in the index.
-  const groups = await Promise.all(
-    getSafePublicProjects(selection).map(async (project) => {
-      const entries = await Promise.all(
-        project.jurisdictions.map(async (jurisdiction) => ({
-          jurisdiction,
-          entry: await loadDecisionSearchIndexEntry(project.supabase, jurisdiction, locale)
-        }))
-      );
-      return entries.flatMap(({ jurisdiction, entry }) => {
-        const matching = entry.rows.flatMap((row, index) => {
-          // Text first: it rejects most cards and reads the prepared fields.
-          if (
-            searchTokens &&
-            !entry.searchFields[index].some((field) =>
-              normalizedTextMatchesSearchTokens(field, searchTokens)
-            )
-          ) {
-            return [];
-          }
-          const card = withCardJurisdictionFallback(row, jurisdiction);
-          return matchesDecisionFilters(card, "", category || undefined) &&
-            matchesDecisionPeriod(card, period || undefined) &&
-            (!body || Boolean(card.meetings && matchesSantaBarbaraBody(card.meetings, body)))
-            ? [card]
-            : [];
-        });
-        if (!result) return matching;
-        // Only the kind decides membership; the displayed page gets its full,
-        // translated outcomes from enrichDecisionPage below.
-        return matching
-          .map((card) => {
-            const kind = entry.outcomeKinds.get(card.id);
-            return { ...card, outcome: kind ? ({ kind } as DecisionOutcome) : null };
-          })
-          .filter((card) => matchesDecisionResultFilter(card, result));
-      });
-    })
-  );
-  const matchingCards =
-    sort === "upcoming" ? groups.flat().sort(compareCardsUpcomingFirst) : sortCards(groups.flat());
-  const totalCount = matchingCards.length;
-
-  return {
-    cards: await enrichDecisionPage(selection, matchingCards.slice(offset, offset + pageSize), locale),
-    totalCount,
-    page,
-    pageSize,
-    pageCount: totalCount > 0 ? Math.ceil(totalCount / pageSize) : 0
-  };
-}
-
 const getCachedDecisionCardPage = unstable_cache(
   async (
     selection: JurisdictionSelection,
@@ -1836,133 +1659,62 @@ const getCachedDecisionCardPage = unstable_cache(
     const normalizedPage = normalizeDecisionPage(page);
     const normalizedPageSize = normalizeDecisionPageSize(pageSize);
     const offset = (normalizedPage - 1) * normalizedPageSize;
-    const normalizedSearch = normalizeSearch(search);
+    const projects = getSafePublicProjects(selection);
+    const filters: DecisionCardFilters = {
+      locale,
+      search: normalizeSearch(search),
+      category: category || undefined,
+      result: result || undefined,
+      body: body || undefined,
+      period: period || undefined
+    };
 
-    if (normalizedSearch || result) {
-      return loadLegacyDecisionCardPage(
-        selection,
-        locale,
-        normalizedSearch,
-        category,
-        result,
-        body,
-        period,
-        normalizedPage,
-        normalizedPageSize,
-        sort
+    // One database can skip straight to the page. Several have to be merged, so
+    // each returns its first `skip + take` cards; past the first page that is
+    // many more cards than are shown, so only their order is read at first.
+    const isMerged = projects.length > 1;
+    const loadWindow = async (
+      skip: number,
+      take: number,
+      segment?: DecisionCardFilters["segment"]
+    ) => {
+      const columns = take === 0 || (isMerged && skip > 0) ? "order" : "all";
+      const range = take === 0
+        ? { from: 0, to: 0 }
+        : { from: isMerged ? 0 : skip, to: skip + take - 1 };
+      const results = await Promise.all(
+        projects.map((project) => loadDecisionCards(project, { ...filters, segment }, range, columns))
       );
-    }
+      const count = results.reduce((sum, projectResult) => sum + projectResult.count, 0);
+      if (take === 0) return { count, cards: [] as SummaryCardRow[] };
 
-    const clients = getSafePublicClients(selection);
-
-    if (clients.length === 0) {
+      const merged = results
+        .flatMap((projectResult) => projectResult.cards)
+        .sort(segment ? compareCardsUpcomingFirst : compareCardsByDecisionOrder);
+      const cards = isMerged ? merged.slice(skip, skip + take) : merged;
       return {
-        cards: [],
-        totalCount: 0,
-        page: normalizedPage,
-        pageSize: normalizedPageSize,
-        pageCount: 0
+        count,
+        cards: columns === "order" ? await loadFullDecisionCards(projects, cards) : cards
       };
-    }
+    };
 
-    const isAggregatePage = selection === ALL_JURISDICTIONS_SLUG && clients.length > 1;
-    const legacyPage = () =>
-      loadLegacyDecisionCardPage(
-        selection,
-        locale,
-        "",
-        category,
-        "",
-        body,
-        period,
-        normalizedPage,
-        normalizedPageSize,
-        sort
-      );
-
-    if (sort === "upcoming" && !period) {
+    let cards: SummaryCardRow[];
+    let totalCount: number;
+    if (sort === "upcoming") {
       // Two ordered segments read back to back: cards at upcoming meetings
       // (soonest first), then the rest (newest first). The page window falls
       // in the first, the second, or across the boundary.
-      const loadSegment = async (segment: "upcoming" | "rest", skip: number, take: number) => {
-        const segmentRange = take === 0
-          ? { from: 0, to: 0 }
-          : isAggregatePage
-            ? { from: 0, to: skip + take - 1 }
-            : { from: skip, to: skip + take - 1 };
-        const segmentResults = await Promise.all(
-          clients.map((client) =>
-            loadDecisionCardCandidatesForJurisdiction(
-              client,
-              {
-                search: "",
-                category: category || undefined,
-                body: body || undefined,
-                segment,
-                page: normalizedPage,
-                pageSize: normalizedPageSize
-              },
-              segmentRange
-            )
-          )
-        );
-        const merged = segmentResults
-          .flatMap((segmentResult) => segmentResult.cards)
-          .sort(compareCardsUpcomingFirst);
-        return {
-          supported: segmentResults.every((segmentResult) => segmentResult.paginationSupported),
-          count: segmentResults.reduce((sum, segmentResult) => sum + segmentResult.count, 0),
-          cards: take === 0 ? [] : isAggregatePage ? merged.slice(skip, skip + take) : merged
-        };
-      };
-
-      const upcoming = await loadSegment("upcoming", offset, normalizedPageSize);
-      const rest = await loadSegment(
-        "rest",
+      const upcoming = await loadWindow(offset, normalizedPageSize, "upcoming");
+      const rest = await loadWindow(
         Math.max(0, offset - upcoming.count),
-        normalizedPageSize - upcoming.cards.length
+        normalizedPageSize - upcoming.cards.length,
+        "rest"
       );
-      if (!upcoming.supported || !rest.supported) return legacyPage();
-
-      const segmentTotal = upcoming.count + rest.count;
-      return {
-        cards: await enrichDecisionPage(selection, [...upcoming.cards, ...rest.cards], locale),
-        totalCount: segmentTotal,
-        page: normalizedPage,
-        pageSize: normalizedPageSize,
-        pageCount: segmentTotal > 0 ? Math.ceil(segmentTotal / normalizedPageSize) : 0
-      };
+      cards = [...upcoming.cards, ...rest.cards];
+      totalCount = upcoming.count + rest.count;
+    } else {
+      ({ cards, count: totalCount } = await loadWindow(offset, normalizedPageSize));
     }
-
-    const candidateCount = isAggregatePage
-      ? normalizedPage * normalizedPageSize
-      : normalizedPageSize;
-    const range = isAggregatePage
-      ? { from: 0, to: candidateCount - 1 }
-      : { from: offset, to: offset + normalizedPageSize - 1 };
-    const results = await Promise.all(
-      clients.map((client) =>
-        loadDecisionCardCandidatesForJurisdiction(
-          client,
-          {
-            search: "",
-            category: category || undefined,
-            body: body || undefined,
-            period: period || undefined,
-            page: normalizedPage,
-            pageSize: normalizedPageSize
-          },
-          range
-        )
-      )
-    );
-    if (results.some((result) => !result.paginationSupported)) return legacyPage();
-    const totalCount = results.reduce((sum, result) => sum + result.count, 0);
-    const candidates = results.flatMap((result) => result.cards);
-    const sortedCards = sortCards(candidates);
-    const cards = isAggregatePage
-      ? sortedCards.slice(offset, offset + normalizedPageSize)
-      : sortedCards;
 
     return {
       cards: await enrichDecisionPage(selection, cards, locale),
@@ -1972,7 +1724,7 @@ const getCachedDecisionCardPage = unstable_cache(
       pageCount: totalCount > 0 ? Math.ceil(totalCount / normalizedPageSize) : 0
     };
   },
-  ["decision-card-page-rendered-search-v11"],
+  ["decision-card-page-database-search-v12"],
   { revalidate: PUBLIC_CACHE_REVALIDATE_SECONDS, tags: [PUBLIC_CONTENT_CACHE_TAG] }
 );
 

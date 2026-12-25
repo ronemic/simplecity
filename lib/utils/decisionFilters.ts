@@ -118,9 +118,8 @@ export function decisionCardSearchFilters(pattern: string, meetingIds: string[])
 }
 
 /**
- * The text a reader can see on a card, normalized for search. Normalizing is
- * the expensive part of matching, so the search index computes this once per
- * card and reuses it for every search.
+ * The text a reader can see on a card, normalized for search. The site searches
+ * in the database (lib/db/decisionSearchQuery.ts), which follows the same rule.
  */
 export function normalizedDecisionSearchFields(card: SummaryCardRow) {
   return [

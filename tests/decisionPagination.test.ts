@@ -85,11 +85,11 @@ test("decisions use bounded server pagination with a database sort key", () => {
   assert.match(page, /<DecisionBrowser\s+key=\{jurisdiction\}/);
   assert.doesNotMatch(page, /key=\{`[^`]*selectedCategory/);
   assert.match(queries, /\.order\("decision_sort_at"/);
-  assert.match(queries, /\.range\(range\.from, range\.to\)/);
-  assert.match(queries, /normalizedSearch \|\| result/);
-  assert.match(queries, /normalizedTextMatchesSearchTokens\(field, searchTokens\)/);
-  assert.match(queries, /matchesDecisionFilters\(card, "", category \|\| undefined\)/);
-  assert.match(queries, /matchesDecisionResultFilter\(card, result\)/);
+  assert.match(queries, /\.range\(from, to\)/);
+  // Search and result filters use the same bounded database query.
+  assert.match(queries, /decisionSearchFilters\(filters\.search, filters\.locale\)/);
+  assert.match(queries, /matched_outcome\.kind/);
+  assert.doesNotMatch(queries, /allPages/);
   assert.match(migration, /summary_cards_decision_page_idx/);
   assert.match(migration, /sync_meeting_decision_sort_at/);
   assert.equal(DECISION_CARD_PAGE_SIZE, 12);
