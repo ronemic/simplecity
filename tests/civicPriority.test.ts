@@ -322,6 +322,15 @@ test("agenda titles get plain-English wording for common procedural phrases", ()
   );
 });
 
+test("a Spanish title keeps \"Ad Hoc\" instead of gaining an English word", () => {
+  const spanish = card({ agenda_item: "Informe del Comité Ad Hoc de Vivienda" });
+  assert.equal(publicAgendaTitle(spanish, "es"), "Informe del Comité Ad Hoc de Vivienda");
+  assert.equal(
+    publicAgendaTitle(card({ agenda_item: "Housing Ad Hoc Committee report" }), "en"),
+    "Housing temporary Committee report"
+  );
+});
+
 test("agenda titles translate broad official item names into resident-facing headlines", () => {
   assert.equal(
     publicAgendaTitle(card({

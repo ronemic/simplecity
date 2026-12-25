@@ -45,7 +45,7 @@ export function cardPreviewText(
   const defaultPreview = points[0] === fallback ? null : points[0];
   const query = highlight?.trim();
 
-  if (!query || matchesSearch(publicAgendaTitle(card), query, shortWords)) {
+  if (!query || matchesSearch(publicAgendaTitle(card, locale), query, shortWords)) {
     return defaultPreview;
   }
 
