@@ -1,3 +1,4 @@
+import { createClient } from "@supabase/supabase-js";
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
@@ -466,15 +467,55 @@ test("collapses duplicate document URLs before the batched upsert reaches Postgr
 
   await upsertMeetings(fakeSupabaseClient(writes), [meetingWithDocuments(documents)]);
 
-  const rows = writes.find((write) => write.table === "documents")?.payload as Array<
-    Record<string, unknown>
-  >;
+  const rows = writes
+    .filter((write) => write.table === "documents")
+    .flatMap((write) => write.payload as Array<Record<string, unknown>>);
   assert.equal(rows.length, 2);
 
   const merged = rows.find((row) => row.source_url === sharedUrl);
   assert.equal(merged?.type, "Accessible Minutes");
   // The later duplicate carries no text of its own; the earlier row's text survives.
   assert.equal(merged?.extracted_text, "Approved 5-0.");
+});
+
+test("a file that could not be read today keeps the text saved earlier", async () => {
+  const packetUrl = "https://city.example/packet.pdf";
+  const saved = new Map<string, Record<string, unknown>>([
+    [packetUrl, { source_url: packetUrl, extracted_text: "Packet text saved last week." }]
+  ]);
+  // The real client, with the database's bulk rule applied to what it sends: every
+  // column named in the request is written, as null for rows that lack it.
+  const client = createClient("https://database.example", "test-key", {
+    global: {
+      fetch: async (input, init) => {
+        const url = new URL(String(input));
+        const table = url.pathname.split("/").pop();
+        let body: unknown = [];
+        if (init?.method === "POST" && table === "meetings") body = { id: "meeting-1" };
+        if (init?.method === "POST" && table === "documents") {
+          const columns = url.searchParams.get("columns")!.replaceAll('"', "").split(",");
+          for (const row of JSON.parse(String(init.body)) as Array<Record<string, unknown>>) {
+            const key = String(row.source_url);
+            const values = Object.fromEntries(columns.map((column) => [column, row[column] ?? null]));
+            saved.set(key, { ...saved.get(key), ...values });
+          }
+        }
+        return new Response(JSON.stringify(body), {
+          status: 200,
+          headers: { "content-type": "application/json" }
+        });
+      }
+    }
+  });
+
+  await upsertMeetings(client, [meetingWithDocuments([
+    { type: "Agenda", label: "Agenda", url: "https://city.example/agenda.pdf", extractedText: "Agenda text." },
+    { type: "Agenda Packet", label: "Packet", url: packetUrl, extractedText: null, downloadError: "HTTP 503" }
+  ] as LlmReadyMeeting["documents"])]);
+
+  assert.equal(saved.get("https://city.example/agenda.pdf")?.extracted_text, "Agenda text.");
+  assert.equal(saved.get(packetUrl)?.extracted_text, "Packet text saved last week.");
+  assert.equal(saved.get(packetUrl)?.download_error, "HTTP 503");
 });
 
 test("keeps meeting upserts compatible until summary hash columns are migrated", async () => {
