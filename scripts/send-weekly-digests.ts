@@ -508,6 +508,7 @@ async function main() {
     } catch (error) {
       failureCount += 1;
       console.error("Failed to send a subscriber digest. Details were omitted from public logs.");
+      if (options.dryRun) continue;
       await recordDigestDelivery({
         subscriberId: subscriber.id,
         jurisdictionSlugs: (subscriber.email_subscriptions || []).map(

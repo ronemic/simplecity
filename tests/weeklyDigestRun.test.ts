@@ -102,3 +102,9 @@ test("a digest stops where the next one starts, so a card saved meanwhile is mai
     assert.deepEqual(createdAt, ["gt.2026-01-05T17:00:00Z", `lte.${saved}`]);
   }
 });
+
+test("a dry run writes nothing, even when an area cannot be read", () => {
+  const { requests, output } = runDigest(["--dry-run"], { FAKE_AREA_DOWN: "1" });
+  assert.match(output, /Failures: 1/);
+  assert.deepEqual(requests.filter(({ method }) => method !== "GET"), []);
+});
