@@ -4,6 +4,7 @@ import path from "node:path";
 import type { LlmReadyMeeting } from "@/lib/types";
 import { generateSummaryForMeeting } from "@/lib/llm/groq";
 import { SCRAPED_DIR, getJurisdictionScrapedDir } from "@/lib/scraper/downloadDocuments";
+import { hasAgendaToSummarize } from "@/lib/scraper/prepareLlmInput";
 import {
   getDefaultJurisdiction,
   requireValidJurisdictionSlug,
@@ -55,8 +56,8 @@ async function main() {
   const summaries = [];
 
   for (const meeting of raw.meetings) {
-    if (!meeting.llmInputText) {
-      console.log(`Skipping ${meeting.title}; no LLM input text.`);
+    if (!hasAgendaToSummarize(meeting)) {
+      console.log(`Skipping ${meeting.title}; it has no readable agenda.`);
       continue;
     }
 

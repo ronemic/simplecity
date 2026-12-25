@@ -39,6 +39,7 @@ import { extractPdfTextForMeetings } from "@/lib/scraper/pdfText";
 import { ocrScannedDocumentsForMeetings } from "@/lib/scraper/ocr";
 import {
   authoritativeAgendaItemSourceIds,
+  hasAgendaToSummarize,
   isCancellationNoticeText,
   isMeetingCancelled,
   prepareLlmInput
@@ -1260,9 +1261,9 @@ async function runSimpleCityPipelineInternal(
               return null;
             }
 
-            if (!item.meeting.llmInputText) {
+            if (!hasAgendaToSummarize(item.meeting)) {
               summaryProgress.noInput += 1;
-              log(`Skipping ${item.meeting.title}; no LLM input text.`);
+              log(`Skipping ${item.meeting.title}; it has no readable agenda.`);
               if (persistSummaries) await reconcileOutcomesForItem(item);
               return null;
             }
