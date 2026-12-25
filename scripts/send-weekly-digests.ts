@@ -440,8 +440,9 @@ async function sendDigestForSubscriber(
     selectionLabel: subscriptionLabel(updatedSubscriptions),
     spanishSelectionLabel: subscriptionLabel(updatedSubscriptions, "es"),
     unsubscribeUrl: unsubscribeUrl(subscriber.unsubscribe_token),
-    // A re-run the same day (after a failure below) must not mail this digest again.
-    idempotencyKey: `digest-${subscriber.id}-${sentAt.slice(0, 10)}`
+    // Identical retries reuse a key; recovered areas or changed content get a
+    // different key instead of conflicting with an earlier email that day.
+    idempotencyKeyPrefix: `digest-${subscriber.id}-${sentAt.slice(0, 10)}`
   });
 
   // The email is out. From here on, a bookkeeping failure must not be reported

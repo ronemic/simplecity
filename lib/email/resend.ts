@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { getEmailConfig, requireEmailConfig, type EmailConfig } from "@/lib/email/config";
 
 const RESEND_EMAILS_URL = "https://api.resend.com/emails";
@@ -17,6 +18,8 @@ export type SendEmailInput = {
   tags?: EmailTag[];
   /** Resend drops a repeat request with the same key for 24 hours. */
   idempotencyKey?: string;
+  /** Namespace for a key tied to the exact serialized provider request. */
+  idempotencyKeyPrefix?: string;
 };
 
 export type SendEmailResult = {
@@ -93,14 +96,19 @@ export async function sendEmail(
   const headers = nonEmptyRecord(input.headers);
   if (headers) payload.headers = headers;
 
+  const body = JSON.stringify(payload);
+  const idempotencyKey = input.idempotencyKey ?? (input.idempotencyKeyPrefix
+    ? `${input.idempotencyKeyPrefix}-${createHash("sha256").update(body).digest("hex")}`
+    : undefined);
+
   const response = await fetch(RESEND_EMAILS_URL, {
     method: "POST",
     headers: {
       Authorization: `Bearer ${emailConfig.apiKey}`,
       "Content-Type": "application/json",
-      ...(input.idempotencyKey ? { "Idempotency-Key": input.idempotencyKey } : {})
+      ...(idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {})
     },
-    body: JSON.stringify(payload)
+    body
   });
 
   if (!response.ok) {

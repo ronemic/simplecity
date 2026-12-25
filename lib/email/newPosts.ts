@@ -31,6 +31,7 @@ type NewPostsDigestEmailInput = {
 type SendNewPostsDigestInput = NewPostsDigestEmailInput & {
   to: string | string[];
   idempotencyKey?: string;
+  idempotencyKeyPrefix?: string;
 };
 
 export type LocalizedDigestCard = SummaryCardRow & {
@@ -377,7 +378,8 @@ export async function sendNewPostsDigestEmail({
   selectionLabel,
   spanishSelectionLabel,
   unsubscribeUrl,
-  idempotencyKey
+  idempotencyKey,
+  idempotencyKeyPrefix
 }: SendNewPostsDigestInput): Promise<SendEmailResult> {
   const email = buildNewPostsDigestEmail({
     cards,
@@ -393,6 +395,7 @@ export async function sendNewPostsDigestEmail({
     html: email.html,
     text: email.text,
     idempotencyKey,
+    idempotencyKeyPrefix,
     // RFC 8058 one-click unsubscribe: mail clients POST to this URL.
     headers: unsubscribeUrl
       ? {

@@ -345,6 +345,41 @@ test("sends email through Resend", async (t) => {
   assert.equal(body.text, "Hello");
 });
 
+test("digest retries reuse their key, while a recovered area's different email gets a new key", async (t) => {
+  const previous = { ...process.env };
+  t.after(() => { process.env = previous; });
+  process.env.RESEND_API_KEY = "test-key";
+  process.env.RESEND_FROM_EMAIL = "SimpleCity <updates@example.com>";
+  const requests: Array<{ key: string | null; body: string }> = [];
+  const payloads = new Map<string, string>();
+  t.mock.method(globalThis, "fetch", async (_url: unknown, init: RequestInit) => {
+    const key = new Headers(init.headers).get("Idempotency-Key");
+    assert.ok(key);
+    const body = String(init.body);
+    requests.push({ key, body });
+    // Model the provider's conflict when a key is reused with changed content.
+    if (payloads.has(key) && payloads.get(key) !== body) {
+      return Response.json({ message: "different payload" }, { status: 409 });
+    }
+    payloads.set(key, body);
+    return Response.json({ id: "message-1" });
+  });
+  const input = {
+    to: "resident@example.com", cards: [testCard()], appUrl: "https://simplecity.app",
+    selectionLabel: "Goleta", idempotencyKeyPrefix: "digest-subscriber-1-2026-12-25"
+  };
+  await sendNewPostsDigestEmail(input);
+  await sendNewPostsDigestEmail(input);
+  await sendNewPostsDigestEmail({ ...input, selectionLabel: "Recovered area",
+    cards: [testCard({ id: "recovered-card", agenda_item: "Recovered area's decision" })] });
+  assert.deepEqual(requests[0], requests[1]);
+  assert.notEqual(requests[0].key, requests[2].key);
+  // Same IDs can have revised summaries: the key follows the full request.
+  await sendNewPostsDigestEmail({ ...input,
+    cards: [testCard({ what_is_happening: ["An updated explanation"] })] });
+  assert.notEqual(requests[0].key, requests[3].key);
+});
+
 test("requires Resend config before sending", async () => {
   await assert.rejects(
     () =>
