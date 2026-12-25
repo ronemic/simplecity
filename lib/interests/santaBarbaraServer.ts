@@ -1,6 +1,7 @@
 import { createHmac } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getServiceSupabaseClientForJurisdiction } from "@/lib/config/jurisdictions";
+import { withEffectiveMeetingStatus } from "@/lib/utils/meetingStatus";
 import {
   isInterestUuid,
   latestIsoTimestamp,
@@ -87,7 +88,7 @@ export async function getSantaBarbaraInterestCardUpdates(
   const [cardsResult, outcomesResult] = await Promise.all([
     supabase
       .from("summary_cards")
-      .select("id,updated_at,meetings(status)")
+      .select("id,updated_at,meetings(status,meeting_datetime,date_text,time_text)")
       .eq("jurisdiction_slug", SANTA_BARBARA_INTEREST_JURISDICTION)
       .eq("is_published", true)
       .in("id", ids),
@@ -117,7 +118,12 @@ export async function getSantaBarbaraInterestCardUpdates(
   return ((cardsResult.data || []) as unknown as Array<{
     id: string;
     updated_at: string | null;
-    meetings: { status?: string | null } | null;
+    meetings: {
+      status?: string | null;
+      meeting_datetime?: string | null;
+      date_text?: string | null;
+      time_text?: string | null;
+    } | null;
   }>).map((card) => ({
     cardId: card.id,
     latestActivityAt: latestIsoTimestamp(
@@ -125,6 +131,7 @@ export async function getSantaBarbaraInterestCardUpdates(
       outcomeActivity.get(card.id)
     ),
     hasResult: outcomeActivity.has(card.id),
-    meetingStatus: card.meetings?.status || null
+    // The status shown on the card, which is what saving an interest records.
+    meetingStatus: (card.meetings && withEffectiveMeetingStatus(card.meetings).status) || null
   }));
 }

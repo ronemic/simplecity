@@ -16,7 +16,7 @@ import {
   SANTA_BARBARA_INTEREST_DEVICE_STORAGE_KEY,
   type SavedSantaBarbaraInterest
 } from "@/lib/interests/santaBarbara";
-import { createDeviceCardHash } from "@/lib/interests/santaBarbaraServer";
+import { createDeviceCardHash, getSantaBarbaraInterestCardUpdates } from "@/lib/interests/santaBarbaraServer";
 
 class MemoryStorage implements Storage {
   private values = new Map<string, string>();
@@ -180,4 +180,43 @@ test("interest migration keeps raw signals private and exposes only a service-ro
     /grant select on table public\.santa_barbara_decision_interest_totals to service_role/i
   );
   assert.doesNotMatch(migration, /\bemail\s+text\b|raw_ip\s+|ip_address\s+/i);
+});
+
+test("an interest saved after its meeting is not reported as updated", async () => {
+  const cardId = "11111111-1111-4111-8111-111111111111";
+  // The stored status stays "Upcoming" until a later run corrects it.
+  const rows: Record<string, unknown[]> = {
+    summary_cards: [{
+      id: cardId,
+      updated_at: "2026-12-01T00:00:00Z",
+      meetings: {
+        status: "Upcoming",
+        meeting_datetime: "2026-12-08T17:00:00Z",
+        date_text: "December 8, 2026",
+        time_text: "9:00 AM"
+      }
+    }],
+    decision_outcomes: []
+  };
+  const client = {
+    from(table: string) {
+      const query = {
+        select: () => query,
+        eq: () => query,
+        in: async () => ({ data: rows[table], error: null })
+      };
+      return query;
+    }
+  };
+
+  const [update] = await getSantaBarbaraInterestCardUpdates([cardId], client as never);
+  assert.equal(update.meetingStatus, "Past");
+  assert.equal(hasInterestUpdate({
+    cardId,
+    title: "Item",
+    meetingDate: "",
+    savedAt: "2026-12-08T22:00:00Z",
+    lastSeenActivityAt: "2026-12-01T00:00:00Z",
+    lastSeenMeetingStatus: "Past"
+  }, update), false);
 });
