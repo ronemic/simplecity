@@ -119,12 +119,12 @@ test("repair migration converts serialized arrays in cards and translations", ()
 
 test("the first application deploy does not require the expanded database schema", () => {
   const queries = readFileSync(new URL("../lib/db/queries.ts", import.meta.url), "utf8");
-  const decisionFilters = readFileSync(new URL("../lib/utils/decisionFilters.ts", import.meta.url), "utf8");
+  const searchQuery = readFileSync(new URL("../lib/db/decisionSearchQuery.ts", import.meta.url), "utf8");
   const upserts = readFileSync(new URL("../lib/db/upsertMeetings.ts", import.meta.url), "utf8");
-  const decisionSearch = `${queries}\n${decisionFilters}`;
+  const decisionSearch = `${queries}\n${searchQuery}`;
 
-  assert.match(decisionSearch, /what_is_happening\.ilike/);
-  assert.doesNotMatch(decisionSearch, /what_is_happening_points\.ilike|what_is_happening_search\.ilike/);
+  assert.match(decisionSearch, /"what_is_happening"/);
+  assert.doesNotMatch(decisionSearch, /what_is_happening_points|what_is_happening_search/);
   const cardInsertRow = upserts.slice(
     upserts.indexOf("function cardInsertRow("),
     upserts.indexOf("function meetingDateTimeText(")
@@ -139,5 +139,5 @@ test("decision search only caches its bounded page result", () => {
   assert.match(queries, /loadPublishedCardsForSelection\(selection, locale\)/);
   assert.doesNotMatch(queries, /getCachedPublishedCards\(/);
   assert.doesNotMatch(queries, /\["published-summary-cards"\]/);
-  assert.match(queries, /\["decision-card-page-database-search-v12"\]/);
+  assert.match(queries, /\["decision-card-page-word-search-v13"\]/);
 });

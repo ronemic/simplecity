@@ -130,7 +130,7 @@ test("search preserves matches and loads full outcomes only for its displayed pa
 test("a search asks each database once, for no more cards than the page shows", async () => {
   const { queries, calls } = await queryHarness();
   const searches = [
-    { jurisdiction: "all", search: "s", expected: 12 },
+    { jurisdiction: "all", search: "r", expected: 12 },
     { jurisdiction: "all", search: "road", expected: 10 },
     { jurisdiction: "all", result: "approved", expected: 12 },
     { jurisdiction: "los-altos", search: "road", expected: 5 }
@@ -141,6 +141,14 @@ test("a search asks each database once, for no more cards than the page shows", 
     assert.equal(page.totalCount, expected);
     assert.deepEqual(calls.filter((call) => call.table === "summary_cards").map((call) => call.range), [[0, 1]]);
   }
+});
+
+test("a short word that matches nothing is treated as the start of a longer one", async () => {
+  const { queries } = await queryHarness();
+  const unfinished = await queries.getDecisionCardPage({ jurisdiction: "all", search: "roa" });
+  assert.equal(unfinished.totalCount, 10);
+  assert.equal(unfinished.shortWords, "unfinished-last");
+  assert.equal((await queries.getDecisionCardPage({ jurisdiction: "all", search: "ark" })).totalCount, 0);
 });
 
 test("a search retries a timed-out query once and never reports a failure as no results", async () => {

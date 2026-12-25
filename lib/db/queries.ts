@@ -50,8 +50,6 @@ import {
 import { hasCommentOptionInfo } from "@/lib/utils/commentDeadline";
 import { isUpcomingMeetingDate, meetingDateParts } from "@/lib/utils/date";
 import {
-  decisionCardSearchFilters,
-  decisionMeetingSearchFilters,
   type DecisionPeriod,
   type DecisionSort
 } from "@/lib/utils/decisionFilters";
@@ -80,7 +78,8 @@ import {
 } from "@/lib/utils/santaBarbaraBody";
 import { decisionMapCutoff, type DecisionMapTimeframe } from "@/lib/maps/timeframe";
 import { readAllPages } from "@/lib/db/readAllPages";
-import { decisionSearchFilters } from "@/lib/db/decisionSearchQuery";
+import { decisionSearchFilters, type DecisionSearchFilters } from "@/lib/db/decisionSearchQuery";
+import { searchWords, type ShortWordRule } from "@/lib/utils/searchWords";
 
 const PUBLIC_CARD_MEETING_COLUMNS =
   "id,jurisdiction_name,jurisdiction_slug,platform,title,meeting_type,date_text,time_text,meeting_datetime,status,updated_at";
@@ -202,6 +201,7 @@ type AdjacentMeetings = {
 type DecisionCardFilters = {
   locale: Locale;
   search: string;
+  shortWords?: ShortWordRule;
   category?: CategoryName;
   result?: DecisionResultFilter;
   body?: SantaBarbaraBodyView;
@@ -219,6 +219,8 @@ export type DecisionCardPageResult = {
   page: number;
   pageSize: number;
   pageCount: number;
+  /** How short search words were matched, so highlighting can do the same. */
+  shortWords?: ShortWordRule;
 };
 
 export type DecisionResultFreshness = Partial<Record<JurisdictionSlug, string | null>>;
@@ -251,16 +253,6 @@ function normalizeSearch(value?: string | null) {
     .trim()
     .replace(/\s+/g, " ")
     .slice(0, 120);
-}
-
-function toIlikePattern(value: string) {
-  const safeValue = value
-    .normalize("NFKD")
-    .replace(/\p{M}+/gu, "")
-    .replace(/[^\p{L}\p{N}]+/gu, " ")
-    .replace(/\s+/g, "%")
-    .trim();
-  return safeValue ? `%${safeValue}%` : "";
 }
 
 function chunkValues<T>(values: T[], size: number) {
@@ -1334,29 +1326,6 @@ const getCachedActiveAnnouncements = unstable_cache(
   { revalidate: PUBLIC_CACHE_REVALIDATE_SECONDS, tags: [PUBLIC_CONTENT_CACHE_TAG] }
 );
 
-async function getMatchingMeetingIdsForSearch(
-  supabase: SupabaseClient,
-  jurisdictionSlug: string,
-  jurisdictionName: string,
-  pattern: string
-) {
-  const { data, error } = await supabase
-    .from("meetings")
-    .select("id")
-    .eq("jurisdiction_slug", jurisdictionSlug)
-    .or(decisionMeetingSearchFilters(pattern))
-    .limit(100);
-
-  if (error) {
-    logQueryError(`Failed to search ${jurisdictionName} meetings for decisions`, error);
-    return [] as string[];
-  }
-
-  return ((data || []) as Array<{ id?: string | null }>)
-    .map((row) => row.id)
-    .filter((id): id is string => Boolean(id));
-}
-
 async function getSantaBarbaraMeetingIdsForBody(
   supabase: SupabaseClient,
   body: SantaBarbaraBodyView
@@ -1419,6 +1388,59 @@ const DATABASE_PAGE_SIZE = 1_000;
 const STATEMENT_TIMEOUT_CODE = "57014";
 
 /**
+ * The databases stop a query after 3 seconds. Reading the text from disk can
+ * take that long once; the next attempt finds it in memory.
+ */
+async function retryTimeout<Result extends { error: { code?: string } | null }>(
+  read: () => PromiseLike<Result>
+) {
+  const attempt = await read();
+  return attempt.error?.code === STATEMENT_TIMEOUT_CODE ? read() : attempt;
+}
+
+/** Joined only to filter on; withoutSearchJoins removes them from the rows. */
+function decisionSearchJoins(search: DecisionSearchFilters | null) {
+  return search?.untranslatedText
+    ? [
+        "matched_translation:summary_card_translations(locale)",
+        "any_translation:summary_card_translations(locale)"
+      ]
+    : [];
+}
+
+function withoutSearchJoins(row: SummaryCardRow) {
+  const card: SummaryCardRow & Record<string, unknown> = { ...row };
+  delete card.matched_translation;
+  delete card.any_translation;
+  return card as SummaryCardRow;
+}
+
+type FilterableQuery = {
+  eq(column: string, value: unknown): FilterableQuery;
+  in(column: string, values: readonly unknown[]): FilterableQuery;
+  or(filters: string, options?: { referencedTable?: string }): FilterableQuery;
+};
+
+/** Requires decisionSearchJoins in the query's columns. */
+function applyDecisionSearch<Query>(query: Query, search: DecisionSearchFilters, locale: Locale) {
+  const filterable = query as FilterableQuery;
+  if (!search.untranslatedText) return filterable.or(search.text) as Query;
+
+  // Search reads what the reader sees: the translation, or the original text
+  // while a card has no translation yet.
+  const translationStatuses = ["machine", "reviewed"];
+  return filterable
+    .eq("matched_translation.locale", locale)
+    .in("matched_translation.translation_status", translationStatuses)
+    .or(search.text, { referencedTable: "matched_translation" })
+    .eq("any_translation.locale", locale)
+    .in("any_translation.translation_status", translationStatuses)
+    .or(
+      `matched_translation.not.is.null,and(any_translation.is.null,or(${search.untranslatedText}))`
+    ) as Query;
+}
+
+/**
  * One database's cards for a decisions page, matched, ordered and counted by the
  * database. `columns: "order"` returns only what is needed to rank them.
  */
@@ -1435,7 +1457,7 @@ async function loadDecisionCards(
     if (filters.search || filters.result) throw new Error("Decision search is unavailable");
     return none;
   };
-  const search = filters.search ? decisionSearchFilters(filters.search, filters.locale) : null;
+  const search = filters.search ? decisionSearchFilters(filters.search, filters.locale, filters.shortWords) : null;
   // A result is only awaited once the meeting is over.
   const pastOnly = filters.period === "past" || filters.result === "awaiting";
   const needsUpcomingIds = Boolean(filters.period || filters.segment || pastOnly);
@@ -1457,12 +1479,7 @@ async function loadDecisionCards(
     ...(filters.result && filters.result !== "awaiting"
       ? ["matched_outcome:decision_outcomes!inner(kind)"]
       : []),
-    ...(search?.untranslatedText
-      ? [
-          "matched_translation:summary_card_translations(locale)",
-          "any_translation:summary_card_translations(locale)"
-        ]
-      : [])
+    ...decisionSearchJoins(search)
   ].join(",");
 
   const buildPageQuery = (from: number, to: number) => {
@@ -1510,22 +1527,7 @@ async function loadDecisionCards(
       query = query.eq("matched_outcome.kind", filters.result);
     }
 
-    if (search && !search.untranslatedText) {
-      query = query.or(search.text);
-    } else if (search) {
-      // Search reads what the reader sees: the translation, or the original
-      // text while a card has no translation yet.
-      const translationStatuses = ["machine", "reviewed"];
-      query = query
-        .eq("matched_translation.locale", filters.locale)
-        .in("matched_translation.translation_status", translationStatuses)
-        .or(search.text, { referencedTable: "matched_translation" })
-        .eq("any_translation.locale", filters.locale)
-        .in("any_translation.translation_status", translationStatuses)
-        .or(
-          `matched_translation.not.is.null,and(any_translation.is.null,or(${search.untranslatedText}))`
-        );
-    }
+    if (search) query = applyDecisionSearch(query, search, filters.locale);
 
     const ordered = filters.segment
       ? query.order("decision_sort_at", {
@@ -1541,12 +1543,7 @@ async function loadDecisionCards(
       .range(from, to);
   };
 
-  // The databases stop a query after 3 seconds. Reading the text from disk can
-  // take that long once; the next attempt finds it in memory.
-  const readPage = async (from: number, to: number) => {
-    const attempt = await buildPageQuery(from, to);
-    return attempt.error?.code === STATEMENT_TIMEOUT_CODE ? buildPageQuery(from, to) : attempt;
-  };
+  const readPage = (from: number, to: number) => retryTimeout(() => buildPageQuery(from, to));
 
   const first = await readPage(
     range.from,
@@ -1582,9 +1579,10 @@ async function loadDecisionCards(
     .map((row) => {
       const card: SummaryCardRow & Record<string, unknown> = { ...row };
       delete card.matched_outcome;
-      delete card.matched_translation;
-      delete card.any_translation;
-      return withCardJurisdictionFallback(card, resolveJurisdiction(row.jurisdiction_slug));
+      return withCardJurisdictionFallback(
+        withoutSearchJoins(card),
+        resolveJurisdiction(row.jurisdiction_slug)
+      );
     });
 
   return { cards, count: first.count || 0 };
@@ -1643,6 +1641,23 @@ async function enrichDecisionPage(
   return cards.map((card) => enrichedByRow.get(card) || card);
 }
 
+/**
+ * The page searches while the reader types. When no decision here contains "hou",
+ * it is probably the start of a longer word. Other filters are left out, so that
+ * the list and the map decide the same and "adu" never turns into "adults" just
+ * because one topic has no ADU decisions.
+ */
+async function isUnfinishedSearch(
+  projects: JurisdictionProject[],
+  { search, locale }: Pick<DecisionCardFilters, "search" | "locale">
+) {
+  if (searchWords(search).at(-1)?.ending !== "plural") return false;
+  const results = await Promise.all(
+    projects.map((project) => loadDecisionCards(project, { search, locale }, { from: 0, to: 0 }, "order"))
+  );
+  return results.every(({ count }) => count === 0);
+}
+
 const getCachedDecisionCardPage = unstable_cache(
   async (
     selection: JurisdictionSelection,
@@ -1698,9 +1713,8 @@ const getCachedDecisionCardPage = unstable_cache(
       };
     };
 
-    let cards: SummaryCardRow[];
-    let totalCount: number;
-    if (sort === "upcoming") {
+    const loadPage = async () => {
+      if (sort !== "upcoming") return loadWindow(offset, normalizedPageSize);
       // Two ordered segments read back to back: cards at upcoming meetings
       // (soonest first), then the rest (newest first). The page window falls
       // in the first, the second, or across the boundary.
@@ -1710,21 +1724,26 @@ const getCachedDecisionCardPage = unstable_cache(
         normalizedPageSize - upcoming.cards.length,
         "rest"
       );
-      cards = [...upcoming.cards, ...rest.cards];
-      totalCount = upcoming.count + rest.count;
-    } else {
-      ({ cards, count: totalCount } = await loadWindow(offset, normalizedPageSize));
+      return { cards: [...upcoming.cards, ...rest.cards], count: upcoming.count + rest.count };
+    };
+
+    let loaded = await loadPage();
+    if (loaded.count === 0 && await isUnfinishedSearch(projects, filters)) {
+      filters.shortWords = "unfinished-last";
+      loaded = await loadPage();
     }
+    const { cards, count: totalCount } = loaded;
 
     return {
       cards: await enrichDecisionPage(selection, cards, locale),
       totalCount,
       page: normalizedPage,
       pageSize: normalizedPageSize,
-      pageCount: totalCount > 0 ? Math.ceil(totalCount / normalizedPageSize) : 0
+      pageCount: totalCount > 0 ? Math.ceil(totalCount / normalizedPageSize) : 0,
+      shortWords: filters.shortWords
     };
   },
-  ["decision-card-page-database-search-v12"],
+  ["decision-card-page-word-search-v13"],
   { revalidate: PUBLIC_CACHE_REVALIDATE_SECONDS, tags: [PUBLIC_CONTENT_CACHE_TAG] }
 );
 
@@ -1740,42 +1759,40 @@ const getCachedDecisionMapPoints = unstable_cache(
   ): Promise<DecisionMapPoint[]> => {
     const clients = getSafePublicClients(selection);
     const normalizedSearch = normalizeSearch(search);
-    const pattern = toIlikePattern(normalizedSearch);
     const cutoff = decisionMapCutoff(timeframe);
 
-    const results = await Promise.all(
-      clients.map(async ({ jurisdiction, supabase }) => {
-        const meetingIds = pattern
-          ? await getMatchingMeetingIdsForSearch(
-              supabase,
-              jurisdiction.slug,
-              jurisdiction.name,
-              pattern
-            )
-          : [];
+    const loadCards = async (shortWords?: ShortWordRule) => {
+      const searchFilters = normalizedSearch
+        ? decisionSearchFilters(normalizedSearch, locale, shortWords)
+        : null;
+      const results = await Promise.all(clients.map(async ({ jurisdiction, supabase }) => {
         const bodyMeetingIds =
           jurisdiction.slug === "santa-barbara-county" && body
             ? await getSantaBarbaraMeetingIdsForBody(supabase, body)
             : null;
         if (bodyMeetingIds && bodyMeetingIds.length === 0) return [] as SummaryCardRow[];
 
-        let query = supabase
-          .from("summary_cards")
-          .select(PUBLIC_DECISION_MAP_SELECT)
-          .eq("jurisdiction_slug", jurisdiction.slug)
-          .eq("is_published", true)
-          .eq("location_status", "verified")
-          .not("location_latitude", "is", null)
-          .not("location_longitude", "is", null);
+        const buildQuery = () => {
+          let query = supabase
+            .from("summary_cards")
+            .select([PUBLIC_DECISION_MAP_SELECT, ...decisionSearchJoins(searchFilters)].join(","))
+            .eq("jurisdiction_slug", jurisdiction.slug)
+            .eq("is_published", true)
+            .eq("location_status", "verified")
+            .not("location_latitude", "is", null)
+            .not("location_longitude", "is", null);
 
-        if (category) query = query.contains("category_tags", [category]);
-        if (bodyMeetingIds) query = query.in("meeting_id", bodyMeetingIds);
-        if (pattern) query = query.or(decisionCardSearchFilters(pattern, meetingIds));
-        if (cutoff) query = query.gte("decision_sort_at", cutoff);
+          if (category) query = query.contains("category_tags", [category]);
+          if (bodyMeetingIds) query = query.in("meeting_id", bodyMeetingIds);
+          if (searchFilters) query = applyDecisionSearch(query, searchFilters, locale);
+          if (cutoff) query = query.gte("decision_sort_at", cutoff);
 
-        const { data, error } = await query
-          .order("decision_sort_at", { ascending: false, nullsFirst: false })
-          .limit(500);
+          return query
+            .order("decision_sort_at", { ascending: false, nullsFirst: false })
+            .limit(500);
+        };
+
+        const { data, error } = await retryTimeout(buildQuery);
         if (error) {
           if (!isMissingDecisionLocationColumn(error)) {
             logQueryError(`Failed to load ${jurisdiction.name} decision map`, error);
@@ -1784,13 +1801,22 @@ const getCachedDecisionMapPoints = unstable_cache(
         }
 
         const rows = ((data || []) as unknown as SummaryCardRow[]).map((row) =>
-          withCardJurisdictionFallback(row, jurisdiction)
+          withCardJurisdictionFallback(withoutSearchJoins(row), jurisdiction)
         );
         return enrichPublicCards(supabase, rows, locale);
-      })
-    );
+      }));
+      return results.flat();
+    };
 
-    return sortCards(results.flat())
+    let cards = await loadCards();
+    if (
+      cards.length === 0 &&
+      await isUnfinishedSearch(getSafePublicProjects(selection), { search: normalizedSearch, locale })
+    ) {
+      cards = await loadCards("unfinished-last");
+    }
+
+    return sortCards(cards)
       .filter((card) => matchesDecisionResultFilter(card, result || undefined))
       .flatMap((card): DecisionMapPoint[] => {
         const latitude = card.location_latitude;
@@ -1823,7 +1849,7 @@ const getCachedDecisionMapPoints = unstable_cache(
       })
       .slice(0, 750);
   },
-  ["decision-map-points-v3"],
+  ["decision-map-points-v4"],
   { revalidate: PUBLIC_CACHE_REVALIDATE_SECONDS, tags: [PUBLIC_CONTENT_CACHE_TAG] }
 );
 

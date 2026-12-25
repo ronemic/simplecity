@@ -22,6 +22,7 @@ import type { DecisionOutcome, SummaryCardRow } from "@/lib/types";
 import { getJurisdictionDisplayLabel } from "@/lib/config/jurisdictions";
 import { getCommentDeadlineInfo, hasCommentOptionInfo, type CommentDeadlineInfo } from "@/lib/utils/commentDeadline";
 import { publicAgendaTitle } from "@/lib/utils/civicPriority";
+import type { ShortWordRule } from "@/lib/utils/searchWords";
 import { officialSourceFallbackReason } from "@/lib/utils/summaryFallback";
 import { displayMeetingType } from "@/lib/utils/meetingDisplay";
 import {
@@ -330,6 +331,7 @@ function confidenceLabel(card: SummaryCardRow, locale: Locale) {
 export function SummaryCard({
   card,
   highlight,
+  shortWords,
   locale = "en",
   presentation = "list",
   outcome = card.outcome,
@@ -338,6 +340,7 @@ export function SummaryCard({
 }: {
   card: SummaryCardRow;
   highlight?: string;
+  shortWords?: ShortWordRule;
   locale?: Locale;
   presentation?: "list" | "share";
   outcome?: DecisionOutcome | null;
@@ -353,7 +356,7 @@ export function SummaryCard({
   const points = cardSummaryPoints(card, locale);
   const fallbackInfo = officialSourceFallbackInfo(card, locale);
   const officialSourceFallback = Boolean(fallbackInfo);
-  const titlePreview = cardPreviewText(card, locale, highlight);
+  const titlePreview = cardPreviewText(card, locale, highlight, shortWords);
   const meetingDate = formatDisplayDate(meeting?.date_text, meeting?.meeting_datetime, meeting?.time_text, locale);
   const compactMeetingDate = formatCompactDisplayDate(meeting?.date_text, meeting?.meeting_datetime, locale);
   const affectedResidents = compactList(card.who_it_affects, locale);
@@ -428,10 +431,11 @@ export function SummaryCard({
               <HighlightedText
                 text={meeting ? displayMeetingType(meeting, t(locale, "meetingTypeNotListed"), locale) : t(locale, "meetingTypeNotListed")}
                 query={highlight}
+                shortWords={shortWords}
               />
             </span>
             <span aria-hidden className="h-1 w-1 rounded-full bg-black/25" />
-            <span><HighlightedText text={cardJurisdictionLabel} query={highlight} /></span>
+            <span><HighlightedText text={cardJurisdictionLabel} query={highlight} shortWords={shortWords} /></span>
             {isAdvisoryPlanningCard ? (
               <span className="rounded-full border border-[#b8a06a] dark:border-[#59523f] bg-[#fff8e7] dark:bg-[#333027] px-2 py-0.5 text-[0.68rem] font-black uppercase tracking-[0.06em] text-[#765514] dark:text-[#edd096]">
                 {locale === "es" ? "Órgano asesor" : "Advisory body"}
@@ -447,7 +451,7 @@ export function SummaryCard({
                   : "line-clamp-none text-3xl sm:line-clamp-none sm:text-4xl")
             )}
           >
-            <HighlightedText text={agendaTitle} query={highlight} />
+            <HighlightedText text={agendaTitle} query={highlight} shortWords={shortWords} />
           </TitleTag>
           {visiblePreview ? (
             <p
@@ -456,7 +460,7 @@ export function SummaryCard({
                 isSharePresentation && "line-clamp-none max-w-4xl text-lg leading-8 sm:line-clamp-none"
               )}
             >
-              <HighlightedText text={visiblePreview} query={highlight} />
+              <HighlightedText text={visiblePreview} query={highlight} shortWords={shortWords} />
             </p>
           ) : null}
           <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm font-semibold text-black/[0.62]">
@@ -468,24 +472,24 @@ export function SummaryCard({
             ) : null}
             <span className={cn("status-chip", status.className)}>
               {StatusIcon ? <StatusIcon aria-hidden className="h-3.5 w-3.5" /> : null}
-              <HighlightedText text={status.label} query={highlight} />
+              <HighlightedText text={status.label} query={highlight} shortWords={shortWords} />
             </span>
             {comment ? (
               <span className={cn("status-chip", comment.className)}>
                 {CommentIcon ? <CommentIcon aria-hidden className="h-3.5 w-3.5" /> : null}
-                <HighlightedText text={comment.label} query={highlight} />
+                <HighlightedText text={comment.label} query={highlight} shortWords={shortWords} />
               </span>
             ) : null}
             {/* Phones drop the date tile for width, so the date rides here. */}
             <span className={cn("inline-flex items-center gap-1.5", dateParts && "sm:hidden")}>
                 <CalendarDays aria-hidden className="h-4 w-4 text-[#42677f] dark:text-[#aec6d5]" />
-                <HighlightedText text={compactMeetingDate} query={highlight} />
+                <HighlightedText text={compactMeetingDate} query={highlight} shortWords={shortWords} />
               </span>
             <span className="inline-flex items-center gap-1.5">
               <span aria-hidden className="icon-badge">
                 <TopicIcon className="h-3.5 w-3.5" />
               </span>
-              <HighlightedText text={topicLabel} query={highlight} />
+              <HighlightedText text={topicLabel} query={highlight} shortWords={shortWords} />
             </span>
             {!officialSourceFallback && !hasCommentOption ? (
               <span className="inline-flex items-center gap-1.5 text-black/[0.56]">
@@ -551,7 +555,7 @@ export function SummaryCard({
               <div className="mt-2 space-y-2">
                 {points.map((point) => (
                   <p key={point}>
-                    <HighlightedText text={point} query={highlight} />
+                    <HighlightedText text={point} query={highlight} shortWords={shortWords} />
                   </p>
                 ))}
               </div>
@@ -577,7 +581,7 @@ export function SummaryCard({
                   {points.map((point) => (
                     <li key={point} className="flex gap-2">
                       <span aria-hidden className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-civic" />
-                      <span><HighlightedText text={point} query={highlight} /></span>
+                      <span><HighlightedText text={point} query={highlight} shortWords={shortWords} /></span>
                     </li>
                   ))}
                 </ul>
@@ -589,6 +593,7 @@ export function SummaryCard({
                   <HighlightedText
                     text={card.why_it_matters || t(locale, "notListedInSource")}
                     query={highlight}
+                    shortWords={shortWords}
                   />
                 </p>
                 <p className="mt-4 text-xs font-black uppercase text-black/[0.55]">{t(locale, "whoIsAffected")}</p>
@@ -596,12 +601,12 @@ export function SummaryCard({
                   <div className="mt-2 flex flex-wrap gap-1.5">
                     {affectedTags.map((resident) => (
                       <span key={resident} className="meta-chip">
-                        <HighlightedText text={resident} query={highlight} />
+                        <HighlightedText text={resident} query={highlight} shortWords={shortWords} />
                       </span>
                     ))}
                   </div>
                 ) : (
-                  <p className="mt-2"><HighlightedText text={affectedResidents} query={highlight} /></p>
+                  <p className="mt-2"><HighlightedText text={affectedResidents} query={highlight} shortWords={shortWords} /></p>
                 )}
               </section>
 
@@ -613,6 +618,7 @@ export function SummaryCard({
                     <HighlightedText
                       text={card.how_to_act_attend || t(locale, "notListedInSource")}
                       query={highlight}
+                      shortWords={shortWords}
                     />
                   </p>
                   <p>
@@ -620,6 +626,7 @@ export function SummaryCard({
                     <HighlightedText
                       text={card.how_to_act_email || t(locale, "notListedInSource")}
                       query={highlight}
+                      shortWords={shortWords}
                     />
                   </p>
                   <p>
@@ -627,6 +634,7 @@ export function SummaryCard({
                     <HighlightedText
                       text={card.how_to_act_submit_comment || t(locale, "notListedInSource")}
                       query={highlight}
+                      shortWords={shortWords}
                     />
                   </p>
                 </div>
@@ -636,7 +644,7 @@ export function SummaryCard({
 
           <div className="mt-5 flex flex-col gap-3 border-t border-black/10 pt-4 text-sm font-semibold text-black/[0.68] sm:flex-row sm:items-center sm:justify-between">
             <div className="flex flex-wrap items-center gap-3">
-              <span><HighlightedText text={meetingDate} query={highlight} /></span>
+              <span><HighlightedText text={meetingDate} query={highlight} shortWords={shortWords} /></span>
               {meetingPageHref ? (
                 <PendingLink
                   href={meetingPageHref}
@@ -669,12 +677,12 @@ export function SummaryCard({
               <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs font-medium text-black/45 sm:justify-end sm:text-right">
                 <span>
                   {locale === "es" ? "Publicado" : "Posted"}{" "}
-                  <HighlightedText text={createdTimestamp} query={highlight} />
+                  <HighlightedText text={createdTimestamp} query={highlight} shortWords={shortWords} />
                 </span>
                 {updatedTimestamp && updatedTimestamp !== createdTimestamp ? (
                   <span>
                     {locale === "es" ? "Actualizado" : "Updated"}{" "}
-                    <HighlightedText text={updatedTimestamp} query={highlight} />
+                    <HighlightedText text={updatedTimestamp} query={highlight} shortWords={shortWords} />
                   </span>
                 ) : null}
               </div>

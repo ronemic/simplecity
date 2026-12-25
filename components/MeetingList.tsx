@@ -26,7 +26,7 @@ import {
 } from "@/lib/utils/calendarGrid";
 import { displayMeetingTitle, displayMeetingType } from "@/lib/utils/meetingDisplay";
 import { meetingSearchMatch } from "@/lib/utils/meetingFilters";
-import { matchesNormalizedDecisionSearchText } from "@/lib/utils/decisionFilters";
+import { matchesSearch } from "@/lib/utils/searchWords";
 import { cn } from "@/lib/utils/cn";
 import { type Locale, statusLabel, t } from "@/lib/i18n";
 import {
@@ -99,7 +99,7 @@ function meetingTimeLabel(meeting: MeetingRow, locale: Locale) {
 
 function searchMatchesMeetingTime(meeting: MeetingRow, search: string, locale: Locale) {
   return Boolean(
-    search && matchesNormalizedDecisionSearchText(meetingTimeLabel(meeting, locale), search)
+    search && matchesSearch(meetingTimeLabel(meeting, locale), search, "start")
   );
 }
 
@@ -206,7 +206,7 @@ function CalendarMeetingLink({
           <span className="truncate">
             {tone === "cancelled" ? <span className="sr-only">{statusLabel(locale, "Cancelled")}: </span> : null}
             {hasTime ? (
-              <HighlightedText text={meetingTimeLabel(meeting, locale)} query={highlight} />
+              <HighlightedText shortWords="start" text={meetingTimeLabel(meeting, locale)} query={highlight} />
             ) : (
               t(locale, "timeNotListed")
             )}
@@ -220,11 +220,11 @@ function CalendarMeetingLink({
             tone === "cancelled" && "line-through decoration-black/25"
           )}
         >
-          <HighlightedText text={calendarMeetingTitle(meeting, locale)} query={highlight} />
+          <HighlightedText shortWords="start" text={calendarMeetingTitle(meeting, locale)} query={highlight} />
         </span>
         {searchMatch && searchMatch.field !== "title" && !timeMatchIsVisible ? (
           <span className="line-clamp-1 block text-[10px] font-semibold leading-4 opacity-70">
-            <HighlightedText text={searchMatch.text} query={highlight} />
+            <HighlightedText shortWords="start" text={searchMatch.text} query={highlight} />
           </span>
         ) : null}
       </span>
@@ -251,7 +251,7 @@ function MeetingStatusLabel({
       )}
     >
       <span aria-hidden className={cn("h-1.5 w-1.5 rounded-full", TONE_DOTS[tone])} />
-      <HighlightedText text={statusLabel(locale, status || "Unknown")} query={highlight} />
+      <HighlightedText shortWords="start" text={statusLabel(locale, status || "Unknown")} query={highlight} />
     </span>
   );
 }
@@ -296,7 +296,7 @@ function MeetingLine({
           cancelled && "text-black/40"
         )}
       >
-        <HighlightedText text={timeLabel} query={highlight} />
+        <HighlightedText shortWords="start" text={timeLabel} query={highlight} />
       </div>
       <div className="min-w-0">
         <PendingLink
@@ -312,7 +312,7 @@ function MeetingLine({
           )}
           pendingLabel={t(locale, "openingMeeting")}
         >
-          <HighlightedText text={displayMeetingTitle(meeting, meetingTitleFallback, locale)} query={highlight} />
+          <HighlightedText shortWords="start" text={displayMeetingTitle(meeting, meetingTitleFallback, locale)} query={highlight} />
         </PendingLink>
         <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-semibold leading-5 text-black/55">
           {!compact ? (
@@ -321,9 +321,9 @@ function MeetingLine({
               <span aria-hidden className="text-black/25">·</span>
             </>
           ) : null}
-          <HighlightedText text={meetingType} query={highlight} />
+          <HighlightedText shortWords="start" text={meetingType} query={highlight} />
           <span aria-hidden className="text-black/25">·</span>
-          <HighlightedText text={meetingJurisdiction} query={highlight} />
+          <HighlightedText shortWords="start" text={meetingJurisdiction} query={highlight} />
           {advisory ? (
             <span className="rounded-full border border-[#b8a06a] dark:border-[#59523f] bg-[#fff8e7] dark:bg-[#333027] px-1.5 py-0.5 text-[0.62rem] font-black uppercase tracking-[0.05em] text-[#765514] dark:text-[#edd096]">
               {locale === "es" ? "Asesora" : "Advisory"}
@@ -332,7 +332,7 @@ function MeetingLine({
         </p>
         {showCompactSearchMatch ? (
           <p className="mt-0.5 text-xs font-bold leading-5 text-civic">
-            <HighlightedText text={searchMatch.text} query={highlight} />
+            <HighlightedText shortWords="start" text={searchMatch.text} query={highlight} />
           </p>
         ) : null}
       </div>
@@ -977,7 +977,7 @@ export function MeetingList({
                     <div className="min-w-0">
                       {group.key !== "date-not-listed" ? (
                         <p className="hidden pb-1 text-xs font-bold uppercase tracking-[0.06em] text-black/45 sm:block">
-                          <HighlightedText
+                          <HighlightedText shortWords="start"
                             text={formatDateKey(group.key, { weekday: "long", month: "long", day: "numeric", year: "numeric" }, locale)}
                             query={highlight}
                           />

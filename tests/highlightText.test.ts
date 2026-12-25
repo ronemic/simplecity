@@ -11,11 +11,11 @@ test("finds every search match without changing the original casing", () => {
   ]);
 });
 
-test("treats punctuation as text and ignores empty searches", () => {
+test("ignores punctuation and empty searches", () => {
   assert.deepEqual(splitHighlightMatches("Budget (2026) update", "(2026)"), [
-    { text: "Budget ", isMatch: false },
-    { text: "(2026)", isMatch: true },
-    { text: " update", isMatch: false }
+    { text: "Budget (", isMatch: false },
+    { text: "2026", isMatch: true },
+    { text: ") update", isMatch: false }
   ]);
   assert.deepEqual(splitHighlightMatches("Road work", "  "), [
     { text: "Road work", isMatch: false }
@@ -41,4 +41,20 @@ test("builds a compact excerpt around a match in otherwise hidden text", () => {
   assert.ok(excerpt?.endsWith("…"));
   assert.ok(excerpt?.includes("street repairs"));
   assert.ok((excerpt?.length || 0) <= 122);
+});
+
+test("highlights only what the search matched", () => {
+  assert.deepEqual(splitHighlightMatches("Street trees", "tree"), [
+    { text: "Street ", isMatch: false },
+    { text: "tree", isMatch: true },
+    { text: "s", isMatch: false }
+  ]);
+  assert.deepEqual(splitHighlightMatches("Business on bus routes", "bus"), [
+    { text: "Business on ", isMatch: false },
+    { text: "bus", isMatch: true },
+    { text: " routes", isMatch: false }
+  ]);
+  assert.equal(splitHighlightMatches("January 12", "jan", "start")[0].isMatch, true);
+  assert.equal(splitHighlightMatches("Housing plan", "hou")[0].isMatch, false);
+  assert.equal(splitHighlightMatches("Housing plan", "hou", "unfinished-last")[0].text, "Hou");
 });

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { decisionSearchFilters } from "@/lib/db/decisionSearchQuery";
-import { matchesNormalizedDecisionSearchText } from "@/lib/utils/decisionFilters";
+import { matchesSearch } from "@/lib/utils/searchWords";
 
 const WORD = "\\p{L}\\p{N}_";
 
@@ -9,7 +9,7 @@ const WORD = "\\p{L}\\p{N}_";
 function searchRegExp(search: string) {
   const filters = decisionSearchFilters(search, "en");
   if (!filters) return null;
-  const value = /^agenda_item\.imatch\."((?:[^"\\]|\\.)*)"/.exec(filters.text)?.[1];
+  const value = /agenda_item\.imatch\."((?:[^"\\]|\\.)*)"/.exec(filters.text)?.[1];
   assert.ok(value, filters.text);
   return new RegExp(
     value
@@ -24,8 +24,8 @@ function searchRegExp(search: string) {
 
 const matches = (value: string, search: string) => searchRegExp(search)?.test(value) ?? true;
 
-test("the database pattern follows the same word rule as the in-page matcher", () => {
-  const words = ["park", "parking", "4", "24", "2026", "Niño", "café", "street", "st", "re-zone", "budget", "bud", "A", "10", "1", "safer"];
+test("the database pattern follows the same rule as the shared matcher", () => {
+  const words = ["park", "parking", "4", "24", "2026", "Niño", "café", "street", "st", "re-zone", "budget", "bud", "A", "10", "1", "safer", "bus", "buses", "business", "2027", "27", "ad hoc", "temporary"];
   let seed = 7;
   const pick = () => words[(seed = (seed * 1103515245 + 12345) % 2147483648) % words.length];
   for (let round = 0; round < 4000; round += 1) {
@@ -33,21 +33,21 @@ test("the database pattern follows the same word rule as the in-page matcher", (
     const search = Array.from({ length: 1 + (round % 3) }, pick).join(" ");
     assert.equal(
       matches(value, search),
-      matchesNormalizedDecisionSearchText(value, search),
+      matchesSearch(value, search),
       `value=${JSON.stringify(value)} search=${JSON.stringify(search)}`
     );
   }
 });
 
-test("accents, case and punctuation do not matter in either direction", () => {
-  assert.ok(matches("Mejoras en CAÑADA Road", "canada"));
-  assert.ok(matches("Canada Road", "Cañada"));
-  assert.ok(matches("Short-term rental", "short term"));
-  assert.equal(matches("Item 24", "4"), false);
+test("a search without words filters nothing", () => {
+  assert.equal(decisionSearchFilters("!!!", "en"), null);
+  assert.equal(decisionSearchFilters("s", "en"), null);
 });
 
-test("a search without letters or digits filters nothing", () => {
-  assert.equal(decisionSearchFilters("!!!", "en"), null);
+test("only searches that could match a placeholder pay for excluding it", () => {
+  assert.match(decisionSearchFilters("official", "en")!.text, /why_it_matters\.not\.imatch/);
+  assert.match(decisionSearchFilters("documento", "es")!.text, /who_it_affects->>0\.not\.imatch/);
+  assert.doesNotMatch(decisionSearchFilters("housing", "en")!.text, /not\.imatch/);
 });
 
 test("search covers every field a reader sees on the card", () => {

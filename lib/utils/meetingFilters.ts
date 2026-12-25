@@ -2,8 +2,8 @@ import { getJurisdictionDisplayLabel } from "@/lib/config/jurisdictions";
 import { type Locale, t } from "@/lib/i18n";
 import type { MeetingRow } from "@/lib/types";
 import { formatDisplayDate } from "@/lib/utils/date";
-import { matchesNormalizedDecisionSearchText } from "@/lib/utils/decisionFilters";
 import { displayMeetingTitle, displayMeetingType } from "@/lib/utils/meetingDisplay";
+import { matchesSearch } from "@/lib/utils/searchWords";
 
 export type MeetingSearchField = "title" | "date" | "type" | "jurisdiction";
 
@@ -58,7 +58,7 @@ export function meetingSearchMatch(
   if (!search.trim()) return null;
 
   return meetingSearchFields(meeting, locale).find((field) =>
-    matchesNormalizedDecisionSearchText(field.text, search)
+    matchesSearch(field.text, search, "start")
   ) || null;
 }
 

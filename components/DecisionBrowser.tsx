@@ -20,6 +20,7 @@ import {
   type SantaBarbaraDecisionView
 } from "@/components/SantaBarbaraInterestHub";
 import { DecisionMapPanel } from "@/components/DecisionMapPanel";
+import type { ShortWordRule } from "@/lib/utils/searchWords";
 
 function resultSummary(locale: Locale, start: number, end: number, total: number) {
   if (total === 0) return locale === "es" ? "0 decisiones" : "0 decisions";
@@ -36,6 +37,7 @@ export function DecisionBrowser({
   pageCount,
   pageSize,
   totalCount,
+  shortWords,
   selectedCategory,
   topicCategories,
   selectedResult,
@@ -55,6 +57,7 @@ export function DecisionBrowser({
   pageCount: number;
   pageSize: number;
   totalCount: number;
+  shortWords?: ShortWordRule;
   selectedCategory?: CategoryName;
   topicCategories?: readonly CategoryName[];
   selectedResult?: ResultFilter;
@@ -376,7 +379,7 @@ export function DecisionBrowser({
           ) : (
             <div className="grid gap-3" aria-live="polite">
               {cards.map((card) => (
-                <SummaryCard key={card.id} card={card} highlight={highlight} locale={locale} />
+                <SummaryCard key={card.id} card={card} highlight={highlight} shortWords={shortWords} locale={locale} />
               ))}
               {cards.length === 0 ? (
                 <EmptyState

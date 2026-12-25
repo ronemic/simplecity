@@ -87,7 +87,7 @@ test("decisions use bounded server pagination with a database sort key", () => {
   assert.match(queries, /\.order\("decision_sort_at"/);
   assert.match(queries, /\.range\(from, to\)/);
   // Search and result filters use the same bounded database query.
-  assert.match(queries, /decisionSearchFilters\(filters\.search, filters\.locale\)/);
+  assert.match(queries, /decisionSearchFilters\(filters\.search, filters\.locale, filters\.shortWords\)/);
   assert.match(queries, /matched_outcome\.kind/);
   assert.doesNotMatch(queries, /allPages/);
   assert.match(migration, /summary_cards_decision_page_idx/);

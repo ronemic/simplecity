@@ -1,3 +1,5 @@
+import { searchWords, searchWordsRegExp, type ShortWordRule } from "@/lib/utils/searchWords";
+
 export type HighlightSegment = {
   text: string;
   isMatch: boolean;
@@ -7,21 +9,6 @@ type HighlightRange = {
   start: number;
   end: number;
 };
-
-function exactHighlightRanges(text: string, needle: string) {
-  const ranges: HighlightRange[] = [];
-  const haystack = text.toLowerCase();
-  let cursor = 0;
-
-  while (cursor < text.length) {
-    const matchIndex = haystack.indexOf(needle, cursor);
-    if (matchIndex === -1) break;
-    ranges.push({ start: matchIndex, end: matchIndex + needle.length });
-    cursor = matchIndex + needle.length;
-  }
-
-  return ranges;
-}
 
 function comparableText(value: string) {
   const characters: string[] = [];
@@ -50,35 +37,24 @@ function comparableText(value: string) {
   return { text: characters.join(""), sourceIndexes };
 }
 
-function normalizedHighlightRanges(text: string, query: string) {
-  const needle = query.trim().toLowerCase();
-  if (!needle) return [] as HighlightRange[];
+function highlightRanges(text: string, query: string, shortWords?: ShortWordRule) {
+  const words = searchWords(query, shortWords);
+  if (words.length === 0) return [] as HighlightRange[];
 
-  const exactRanges = exactHighlightRanges(text, needle);
-  if (exactRanges.length > 0) return exactRanges;
-
-  const comparableHaystack = comparableText(text);
-  const comparableNeedle = comparableText(needle).text.trim();
-  if (!comparableNeedle) return [] as HighlightRange[];
-
-  const ranges: HighlightRange[] = [];
-  let cursor = 0;
-
-  while (cursor < comparableHaystack.text.length) {
-    const matchIndex = comparableHaystack.text.indexOf(comparableNeedle, cursor);
-    if (matchIndex === -1) break;
-
-    const sourceStart = comparableHaystack.sourceIndexes[matchIndex];
-    const sourceEnd = comparableHaystack.sourceIndexes[matchIndex + comparableNeedle.length - 1] + 1;
-    ranges.push({ start: sourceStart, end: sourceEnd });
-    cursor = matchIndex + comparableNeedle.length;
-  }
-
-  return ranges;
+  const comparable = comparableText(text);
+  return [...comparable.text.matchAll(searchWordsRegExp(words))].map((match): HighlightRange => {
+    const start = match.index + (match[0].startsWith(" ") ? 1 : 0);
+    const end = match.index + match[0].length - 1;
+    return { start: comparable.sourceIndexes[start], end: comparable.sourceIndexes[end] + 1 };
+  });
 }
 
-export function splitHighlightMatches(text: string, query: string): HighlightSegment[] {
-  const ranges = normalizedHighlightRanges(text, query);
+export function splitHighlightMatches(
+  text: string,
+  query: string,
+  shortWords?: ShortWordRule
+): HighlightSegment[] {
+  const ranges = highlightRanges(text, query, shortWords);
   if (ranges.length === 0) return [{ text, isMatch: false }];
 
   const segments: HighlightSegment[] = [];
@@ -102,11 +78,16 @@ export function splitHighlightMatches(text: string, query: string): HighlightSeg
   return segments.length > 0 ? segments : [{ text, isMatch: false }];
 }
 
-export function getHighlightExcerpt(text: string | null | undefined, query: string, maxLength = 180) {
+export function getHighlightExcerpt(
+  text: string | null | undefined,
+  query: string,
+  maxLength = 180,
+  shortWords?: ShortWordRule
+) {
   const content = (text || "").trim().replace(/\s+/g, " ");
   if (!content || !query.trim()) return null;
 
-  const match = normalizedHighlightRanges(content, query)[0];
+  const match = highlightRanges(content, query, shortWords)[0];
   if (!match) return null;
   if (content.length <= maxLength) return content;
 

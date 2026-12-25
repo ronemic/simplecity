@@ -5,6 +5,7 @@ import { publicAgendaTitle } from "@/lib/utils/civicPriority";
 import { formatDisplayDate } from "@/lib/utils/date";
 import { displayMeetingType } from "@/lib/utils/meetingDisplay";
 import { getHighlightExcerpt } from "@/lib/utils/highlightText";
+import { matchesSearch, type ShortWordRule } from "@/lib/utils/searchWords";
 import { normalizeSummaryPoints, summaryPointsText } from "@/lib/utils/summaryPoints";
 
 export function cardSharePath(cardId: string) {
@@ -34,7 +35,8 @@ export function cardSummaryPoints(card: SummaryCardRow, locale: Locale = "en") {
 export function cardPreviewText(
   card: SummaryCardRow,
   locale: Locale = "en",
-  highlight?: string
+  highlight?: string,
+  shortWords?: ShortWordRule
 ) {
   const points = cardSummaryPoints(card, locale);
   const fallback = locale === "es"
@@ -43,12 +45,12 @@ export function cardPreviewText(
   const defaultPreview = points[0] === fallback ? null : points[0];
   const query = highlight?.trim();
 
-  if (!query || publicAgendaTitle(card).toLowerCase().includes(query.toLowerCase())) {
+  if (!query || matchesSearch(publicAgendaTitle(card), query, shortWords)) {
     return defaultPreview;
   }
 
   return [summaryPointsText(card.what_is_happening), card.why_it_matters]
-    .map((text) => getHighlightExcerpt(text, query))
+    .map((text) => getHighlightExcerpt(text, query, undefined, shortWords))
     .find(Boolean) || defaultPreview;
 }
 

@@ -381,6 +381,7 @@ export default async function DecisionsPage({
         pageCount={result.pageCount}
         pageSize={result.pageSize}
         totalCount={result.totalCount}
+        shortWords={"shortWords" in result ? result.shortWords : undefined}
         selectedCategory={selectedCategory}
         topicCategories={topicCategories}
         selectedResult={selectedResult}
