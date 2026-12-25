@@ -23,6 +23,7 @@ const MIN_PRIMARY_SOURCE_CHARS = 300;
 const MIN_HTML_AGENDA_CHARS = 500;
 const MIN_ROW_SOURCE_CHARS = 40;
 const MIN_ATTACHMENT_CONTEXT_CHARS = 200;
+const ROW_TEXT_SOURCE_TYPE = "Row Text";
 /**
  * Some source adapters already supply one stable row per real official agenda
  * item. Their PDFs are still valuable as evidence, but their page layouts must
@@ -86,6 +87,19 @@ export function isMeetingCancelled(meeting: PrimeGovMeeting) {
     /\b(?:cancell?ed|cancellation)\b/i.test(cancellationText) ||
     Boolean(findCancellationNotice(meeting))
   );
+}
+
+/**
+ * "Row Text" is the meeting's own line in the source's calendar: date, name and
+ * place. It is used when no agenda could be read, and holds no decision to
+ * summarize. Asked anyway, the model returns nothing or invents a decision, such
+ * as a development project at the address where the meeting is held.
+ */
+export function hasAgendaToSummarize(
+  meeting: Pick<LlmReadyMeeting, "items" | "llmInputText" | "sourceType">
+) {
+  if (!meeting.llmInputText) return false;
+  return meeting.sourceType !== ROW_TEXT_SOURCE_TYPE || Boolean(meeting.items?.length);
 }
 
 // A notice announces itself at the top. Deep inside a full agenda the same words
@@ -483,7 +497,7 @@ export async function buildLlmReadyMeeting(meeting: PrimeGovMeeting): Promise<Ll
 
     if (meeting.rowText) {
       candidates.push({
-        sourceType: "Row Text",
+        sourceType: ROW_TEXT_SOURCE_TYPE,
         sourceUrl: fallbackSourceUrl,
         minimumCharacters: MIN_ROW_SOURCE_CHARS,
         loadText: () => normalizeSourceText(meeting.rowText),
