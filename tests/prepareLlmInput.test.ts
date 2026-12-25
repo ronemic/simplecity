@@ -613,3 +613,66 @@ test("a meeting known only from its calendar listing has nothing to summarize", 
 
   assert.equal(hasAgendaToSummarize({ ...withAgenda, llmInputText: "" }), false);
 });
+
+test("a short cancellation notice posted as the agenda cancels its own meeting only", async () => {
+  // The whole document Los Altos posted for January 7, 2027: 278 characters.
+  const notice = {
+    type: "Agenda" as const,
+    label: "Agenda",
+    url: "https://losaltos.example/cancellation.pdf",
+    extractedText:
+      "PLANNING COMMISSION MEETING \nCANCELLATION NOTICE \n \n \n 6:00 PM - Thursday, January 7, 2027 \n \n" +
+      "Community Meeting Chambers, Los Altos City Hall \n1 North San Antonio Road, Los Altos, CA \n \n \n" +
+      "NOTICE TO THE PUBLIC \nThe Planning Commission meeting of January 7, 2027 has been cancelled."
+  };
+  const meeting: PrimeGovMeeting = {
+    jurisdictionSlug: "los-altos",
+    section: "Upcoming Meetings",
+    title: "Planning Commission Meeting",
+    meetingType: "Meeting",
+    dateText: "Jan 7, 2027",
+    timeText: "6:00 PM PST",
+    rowText:
+      "Thursday JAN 7, 2027 6:00 PM PST Planning Commission Meeting Community Meeting Chambers, Los Altos City Hall 1 North San Antonio Road Los Altos, CA 94022",
+    status: "Upcoming",
+    hasHtmlAgenda: false,
+    hasPdf: true,
+    documents: [notice],
+    items: []
+  };
+  const build = (changes: Partial<PrimeGovMeeting>) =>
+    buildLlmReadyMeeting({ ...structuredClone(meeting), ...changes });
+
+  const cancelled = await build({});
+  assert.equal(cancelled.status, "Cancelled");
+  assert.equal(cancelled.sourceType, "Cancellation");
+  assert.equal(cancelled.sourceUrl, notice.url);
+  assert.equal(cancelled.llmInputText, "");
+
+  // The same notice left on the meeting that replaced it.
+  const replacement = await build({ dateText: "Jan 14, 2027" });
+  assert.equal(replacement.status, "Upcoming");
+
+  // A real agenda beside a notice, as when a special meeting takes a regular one's place.
+  const agenda = {
+    type: "Agenda Packet" as const,
+    label: "Agenda Packet",
+    url: "https://losaltos.example/packet.pdf",
+    extractedText: repeatSentence("1. Approve the design review for a new two-story house.", 12)
+  };
+  const special = await build({ documents: [notice, agenda] });
+  assert.equal(special.status, "Upcoming");
+  assert.equal(special.sourceUrl, agenda.url);
+
+  // Agenda items read from the source also mean the meeting is on.
+  const listed = await build({
+    items: [
+      { externalId: "item-1", title: "Approve a design review", rowText: "1. Approve a design review" }
+    ] as PrimeGovMeeting["items"]
+  });
+  assert.equal(listed.status, "Upcoming");
+
+  // A file attached to an agenda item is about that item, not this meeting.
+  const attached = await build({ documents: [{ ...notice, isAgendaItemAttachment: true }] });
+  assert.equal(attached.status, "Upcoming");
+});

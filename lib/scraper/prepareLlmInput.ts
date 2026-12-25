@@ -1,4 +1,5 @@
 import type { LlmReadyMeeting, PrimeGovDocument, PrimeGovMeeting } from "@/lib/types";
+import { civicCalendarDay } from "@/lib/utils/date";
 import { cleanText, slugify } from "@/lib/utils/slug";
 import { extractPdfTextForDocument } from "./pdfText";
 import { enrichMenloParkMeetingTimesFromAgendaText } from "@/lib/sources/menlo-park";
@@ -24,6 +25,12 @@ const MIN_HTML_AGENDA_CHARS = 500;
 const MIN_ROW_SOURCE_CHARS = 40;
 const MIN_ATTACHMENT_CONTEXT_CHARS = 200;
 const ROW_TEXT_SOURCE_TYPE = "Row Text";
+const AGENDA_DOCUMENT_TYPES = new Set<PrimeGovDocument["type"]>([
+  "Agenda",
+  "Accessible Agenda",
+  "Agenda Packet",
+  "Packet"
+]);
 /**
  * Some source adapters already supply one stable row per real official agenda
  * item. Their PDFs are still valuable as evidence, but their page layouts must
@@ -327,6 +334,26 @@ async function selectFirstUsableSource(
   return null;
 }
 
+/**
+ * A one-page notice posted in place of the agenda. Los Altos's are under 300
+ * characters, too short to be chosen as the meeting's text.
+ *
+ * The first date in the notice must be this meeting's own: a notice for the
+ * November 11 meeting was also attached to the November 18 one that replaced it.
+ */
+async function findNoticeInPlaceOfAgenda(meeting: PrimeGovMeeting) {
+  const day = civicCalendarDay(meeting.dateText);
+  if (!day) return null;
+  for (const doc of meeting.documents) {
+    if (!AGENDA_DOCUMENT_TYPES.has(doc.type) || doc.isAgendaItemAttachment) continue;
+    const text = await extractTextForDocument(doc);
+    if (isCancellationNoticeText(text) && civicCalendarDay(text) === day) {
+      return { text, url: doc.url };
+    }
+  }
+  return null;
+}
+
 export async function buildLlmReadyMeeting(meeting: PrimeGovMeeting): Promise<LlmReadyMeeting> {
   const isCancelled = isMeetingCancelled(meeting);
   const htmlAgenda = findDoc(meeting, "HTML Agenda");
@@ -546,6 +573,18 @@ export async function buildLlmReadyMeeting(meeting: PrimeGovMeeting): Promise<Ll
         fallbackSourceUrl;
       extractionNotes.push("No usable HTML agenda, agenda PDF, packet PDF, detail text, or row text was available.");
     }
+  }
+
+  // Only when nothing better was found, so a real agenda always wins over a notice.
+  const hasAgenda = hasAgendaToSummarize({
+    items: meeting.items,
+    llmInputText: selectedText,
+    sourceType: selectedSourceType
+  });
+  const notice = isCancelled || hasAgenda ? null : await findNoticeInPlaceOfAgenda(meeting);
+  if (notice) {
+    selectedText = notice.text;
+    selectedSourceUrl = notice.url;
   }
 
   const sourceDetectedCancellation = !isCancelled && isCancellationNoticeText(selectedText);
