@@ -325,9 +325,34 @@ function rollCallSegment(text: string, label: RegExp) {
   return segment ? segment.slice(0, 160) : null;
 }
 
+const NUMERIC_VOTE_PATTERN =
+  /\b(\d{1,2})\s*[-–—]\s*(\d{1,2})(?:\s*[-–—]\s*(\d{1,2}))?\b/g;
+/** "Item Nos. 10-14, 16-25, 27, and": an item list the next number may continue. */
+const ITEM_LIST_BEFORE_PATTERN =
+  /(?:\bitems?\b(?:\s+nos?\b\.?)?|\bnos\b\.?)[\s#:]*(?:\d[\d.]*(?:\s*[-–—]\s*\d[\d.]*)?(?:\s*(?:,|&|\band\b))+\s*)*$/i;
+
+/** Whether "10-14" is part of an item list, a contract number, a date or a decimal. */
+function isReferenceNumber(text: string, match: RegExpMatchArray) {
+  const start = match.index ?? 0;
+  const before = text.slice(0, start);
+  const after = text.slice(start + match[0].length);
+  if (/^[-–—]\d{4}\b/.test(after) || /\b\d{4}[-–—]$/.test(before)) return true;
+  // Half of a decimal: "3.3-3.5", or a scan that reads "4-0-3" as "4.0-3".
+  if (/\d\.$/.test(before)) return true;
+  if (/(?:\bN[Oo][Ss]?\.|#)\s*$/.test(before) && !/\bitems?\s+nos?\.\s*$/i.test(before)) return true;
+
+  // Ranges and lists count upward. "Item 6, 5-0" does not, so 5-0 is the vote.
+  const list = match[3] ? null : before.match(ITEM_LIST_BEFORE_PATTERN);
+  if (!list) return false;
+  const previous = Number(list[0].match(/\d+(?:\.\d+)?/g)?.at(-1) ?? 0);
+  return Number(match[1]) < Number(match[2]) && Number(match[1]) > previous;
+}
+
 export function extractVoteDetail(value: string) {
   const text = compactOutcomeText(value);
-  const numericVote = text.match(/\b(\d{1,2})\s*[-–—]\s*(\d{1,2})(?:\s*[-–—]\s*(\d{1,2}))?\b/);
+  const numericVote = Array.from(text.matchAll(NUMERIC_VOTE_PATTERN)).find(
+    (match) => !isReferenceNumber(text, match)
+  );
   if (numericVote) {
     return [numericVote[1], numericVote[2], numericVote[3]].filter(Boolean).join("–");
   }
