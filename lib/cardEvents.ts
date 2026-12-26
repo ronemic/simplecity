@@ -139,6 +139,25 @@ export function sortCardEvents(events: CardEvent[]) {
   );
 }
 
+/**
+ * Leaves out result history that belongs to a deleted result. Deleting a result
+ * does not touch its events, so a card without a result would still announce
+ * "Official result: Approved". A card has one result at a time, so anything
+ * logged before the latest "outcome_recorded" describes a result it replaced.
+ */
+export function currentCardEvents(events: CardEvent[], hasResult: boolean) {
+  const recordedAt = Math.max(
+    ...events
+      .filter((event) => event.kind === "outcome_recorded")
+      .map((event) => Date.parse(event.created_at))
+  );
+  return events.filter(
+    (event) =>
+      !event.kind.startsWith("outcome_") ||
+      (hasResult && !(Date.parse(event.created_at) < recordedAt))
+  );
+}
+
 /** Events SimpleCity recorded after `since`, regardless of when they occurred. */
 export function cardEventsRecordedAfter(events: CardEvent[], since: string | null) {
   const sinceTime = Date.parse(since || "");

@@ -4,6 +4,7 @@ import test from "node:test";
 import {
   cardEventLabel,
   cardEventsRecordedAfter,
+  currentCardEvents,
   latestCardEventRecordedAt,
   sortCardEvents,
   type CardEvent
@@ -102,6 +103,29 @@ test("only events recorded after the last visit count as new", () => {
   assert.equal(latestCardEventRecordedAt(events), "2026-09-10T00:00:00.000Z");
   // The timeline orders by when things happened, not when they were recorded.
   assert.deepEqual(sortCardEvents(events).map((item) => item.id), ["outcome", "posted"]);
+});
+
+test("a deleted result leaves no result line in the timeline", () => {
+  const ids = (events: CardEvent[], hasResult: boolean) =>
+    currentCardEvents(events, hasResult).map((item) => item.id);
+  const posted = event({ id: "posted", created_at: "2026-08-01T00:00:00.000Z" });
+  const recorded = event({
+    id: "recorded", kind: "outcome_recorded", new_value: "approved", created_at: "2026-09-01T00:00:00.000Z"
+  });
+  const vote = event({
+    id: "vote", kind: "outcome_vote_changed", new_value: "5-0", created_at: "2026-09-02T00:00:00.000Z"
+  });
+  const status = event({ id: "status", kind: "status_changed", created_at: "2026-09-03T00:00:00.000Z" });
+
+  assert.deepEqual(ids([posted, recorded, vote, status], true), ["posted", "recorded", "vote", "status"]);
+  assert.deepEqual(ids([posted, recorded, vote, status], false), ["posted", "status"]);
+  assert.deepEqual(ids([posted], false), ["posted"]);
+
+  // Deleted, then recorded again: only the current result's history remains.
+  const again = event({
+    id: "again", kind: "outcome_recorded", new_value: "rejected", created_at: "2026-10-01T00:00:00.000Z"
+  });
+  assert.deepEqual(ids([posted, recorded, vote, again], true), ["posted", "again"]);
 });
 
 test("marking seen only moves lastSeenAt forward", () => {

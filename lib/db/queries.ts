@@ -43,7 +43,12 @@ import type {
   SummaryCardTranslationRow
 } from "@/lib/types";
 import { LOCALES, type Locale } from "@/lib/i18n";
-import { PUBLIC_CARD_EVENT_COLUMNS, sortCardEvents, type CardEvent } from "@/lib/cardEvents";
+import {
+  currentCardEvents,
+  PUBLIC_CARD_EVENT_COLUMNS,
+  sortCardEvents,
+  type CardEvent
+} from "@/lib/cardEvents";
 import {
   applyDecisionOutcomeTranslation,
 } from "@/lib/i18n/decisionOutcome";
@@ -2348,15 +2353,24 @@ const getCachedCardEvents = unstable_cache(
   { revalidate: PUBLIC_CACHE_REVALIDATE_SECONDS, tags: [PUBLIC_CONTENT_CACHE_TAG] }
 );
 
-export async function getCardEvents(card: Pick<SummaryCardRow, "id" | "jurisdiction_slug">) {
-  return getCachedCardEvents(card.id, card.jurisdiction_slug || null);
+export async function getCardEvents(
+  card: Pick<SummaryCardRow, "id" | "jurisdiction_slug" | "outcome">
+) {
+  const events = await getCachedCardEvents(card.id, card.jurisdiction_slug || null);
+  return currentCardEvents(events, Boolean(card.outcome));
 }
 
 /** Uncached: followers check these for changes since their last visit. */
 export async function getCardEventsForCards(
-  cards: Array<Pick<SummaryCardRow, "id" | "jurisdiction_slug">>
+  cards: Array<Pick<SummaryCardRow, "id" | "jurisdiction_slug" | "outcome">>
 ) {
-  return Object.fromEntries(await loadCardEvents(cards)) as Record<string, CardEvent[]>;
+  const eventsByCard = await loadCardEvents(cards);
+  return Object.fromEntries(
+    cards.flatMap((card) => {
+      const events = eventsByCard.get(card.id);
+      return events ? [[card.id, currentCardEvents(events, Boolean(card.outcome))]] : [];
+    })
+  ) as Record<string, CardEvent[]>;
 }
 
 export async function getDecisionCardPage({
