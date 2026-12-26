@@ -7,6 +7,7 @@ import {
   canonicalEastPaloAltoDateTime,
   classifyEastPaloAltoLink,
   eastPaloAltoMeetingExternalId,
+  mergeExtractedRows,
   normalizeEastPaloAltoRows
 } from "../lib/sources/east-palo-alto";
 
@@ -187,4 +188,43 @@ test("the two East Palo Alto date formats produce one meeting id", () => {
     "east-palo-alto-official-site-city-council-sep-1-2026-06-00-pm-564ce47ccc"
   );
   assert.deepEqual(canonicalEastPaloAltoDateTime("09/29/2026", null), { dateText: "Sep 29, 2026", timeText: null });
+});
+
+test("the listing's hidden column labels do not become part of a meeting's name or id", () => {
+  const jurisdiction = getJurisdictionBySlug("east-palo-alto");
+  assert.ok(jurisdiction);
+  // Since November 2026 Granicus puts each column's label inside its cells.
+  const labelled = normalizeEastPaloAltoRows([{
+    bodyName: "Name, City Council",
+    dateTimeText: "Date, Jan 5, 2027 - 06:00 PM",
+    rowText: "Name, City Council Date, Jan 5, 2027 - 06:00 PM Agenda Agenda Packet",
+    links: []
+  }], jurisdiction);
+  const plain = normalizeEastPaloAltoRows([{
+    bodyName: "City Council",
+    dateTimeText: "Jan 5, 2027 - 06:00 PM",
+    rowText: "City Council Jan 5, 2027 - 06:00 PM Agenda Agenda Packet",
+    links: []
+  }], jurisdiction);
+
+  assert.equal(labelled[0].title, "City Council");
+  assert.equal(labelled[0].bodyName, "City Council");
+  assert.equal(labelled[0].dateText, "Jan 5, 2027");
+  assert.equal(labelled[0].externalId, plain[0].externalId);
+});
+
+test("a meeting listed with and without the column label is one meeting", () => {
+  const row = (bodyName: string, url: string) => ({
+    bodyName,
+    dateTimeText: "Dec 1, 2026 - 06:00 PM",
+    rowText: `${bodyName} Dec 1, 2026 - 06:00 PM`,
+    links: [{ label: "Agenda", column: "Agenda", url }]
+  });
+  const merged = mergeExtractedRows([
+    row("Name, City Council", "https://example.test/granicus.pdf"),
+    row("City Council", "https://example.test/meetings-page.pdf")
+  ]);
+
+  assert.equal(merged.length, 1);
+  assert.equal(merged[0].links.length, 2);
 });
