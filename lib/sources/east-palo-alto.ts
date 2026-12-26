@@ -94,6 +94,14 @@ export function classifyEastPaloAltoLink(
   return "Other";
 }
 
+/**
+ * Granicus puts each column's label inside its cells ("Name, City Council"). The
+ * name is part of the meeting's id, so the label also stored meetings twice.
+ */
+export function bodyNameWithoutColumnLabel(value: string) {
+  return cleanText(value).replace(/^Name,\s*/i, "");
+}
+
 function splitDateTime(value: string) {
   const cleaned = cleanText(value);
   const time = cleaned.match(/\b\d{1,2}(?::\d{2})?\s*(?:a\.?m\.?|p\.?m\.?)\b/i)?.[0] || null;
@@ -297,7 +305,7 @@ export function normalizeEastPaloAltoRows(
   const meetings: PrimeGovMeeting[] = [];
   const seen = new Set<string>();
   for (const row of rows) {
-    const bodyName = cleanText(row.bodyName);
+    const bodyName = bodyNameWithoutColumnLabel(row.bodyName);
     const split = splitDateTime(row.dateTimeText);
     if (!bodyName || !split.dateText) continue;
     const { dateText, timeText } = canonicalEastPaloAltoDateTime(split.dateText, split.timeText);
@@ -420,12 +428,12 @@ async function extractHistoricalRows(
   }, baseUrl);
 }
 
-function mergeExtractedRows(rows: EastPaloAltoExtractedRow[]) {
+export function mergeExtractedRows(rows: EastPaloAltoExtractedRow[]) {
   const merged = new Map<string, EastPaloAltoExtractedRow>();
   for (const row of rows) {
     const { dateText, timeText } = splitDateTime(row.dateTimeText);
     const parsed = parseMeetingDate([dateText, timeText].filter(Boolean).join(" "));
-    const key = `${normalized(row.bodyName)}|${parsed || normalized(row.dateTimeText)}`;
+    const key = `${normalized(bodyNameWithoutColumnLabel(row.bodyName))}|${parsed || normalized(row.dateTimeText)}`;
     const existing = merged.get(key);
     if (!existing) {
       merged.set(key, row);

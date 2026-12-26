@@ -20,11 +20,12 @@ import { resultsComeOnlyFromOwnItem, uniqueSourceItemIds } from "@/lib/utils/sou
 const OUTCOME_CARD_COLUMNS = "id,source_item_id,agenda_item,source_url,created_at,is_published";
 const LEGACY_OUTCOME_CARD_COLUMNS = "id,agenda_item,source_url,created_at,is_published";
 const CACHED_OUTCOME_EXPLANATION_COLUMNS =
-  "summary_card_id,source_hash,summary,next_step";
+  "summary_card_id,source_hash,vote,summary,next_step";
 
 type CachedOutcomeExplanation = {
   summary_card_id: string;
   source_hash: string | null;
+  vote: string | null;
   summary: string | null;
   next_step: string | null;
 };
@@ -503,6 +504,15 @@ export async function reconcileDecisionOutcomesForMeeting(
         cached,
         proposal.outcome.sourceHash,
         fallbackSummary
+      )) {
+        return true;
+      }
+      // Rule-based copy quotes the vote. If the vote was misread and is now read
+      // correctly, the saved sentence still holds the wrong one.
+      if (cached!.summary!.trim() === fallbackDecisionOutcomeSummary(
+        proposal.cardTitle,
+        proposal.outcome.headline,
+        cached!.vote
       )) {
         return true;
       }
