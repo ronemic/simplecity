@@ -91,6 +91,13 @@ const EXTEND_MEETING_MOTION_PATTERN =
  */
 const ITEM_RESULT_LINE_PATTERN = /^\s*\d{1,3}(?:\.[a-z0-9]+)?\s+RESULT\s*:/im;
 
+/**
+ * Official results that record no decision on the item: a report was received, or
+ * the item was sent on. DECLARED is "DECLARED INTENT TO DENY", a step before one.
+ */
+const OFFICIAL_RESULT_LINE_PATTERN = /\b\d{1,3}(?:\.[a-z0-9]+)?\s+RESULT\s*:\s*([^\n]{0,200})/g;
+const RESULT_WITHOUT_DECISION_PATTERN = /^(?:RECEIVED|FORWARDED|DECLARED)\b/;
+
 const RESULT_PARAGRAPH_FRAGMENT = "(?:(?!\\n\\n)[\\s\\S])";
 const RESULT_MARKER_PATTERN = new RegExp(
   `\\b(?:action|result|decision|motion)\\s*[:\\-]\\s*${RESULT_PARAGRAPH_FRAGMENT}{0,700}?(?:${OUTCOME_TERMS})${RESULT_PARAGRAPH_FRAGMENT}{0,350}`,
@@ -579,6 +586,18 @@ export function interpretOfficialAction(
   };
 }
 
+/**
+ * Whether every official "6 RESULT:" line records something other than a decision.
+ * A motion quoted above such a line ("The motion failed for lack of a second")
+ * was superseded and is not what happened to the item.
+ */
+function officialResultsRecordNoDecision(text: string) {
+  const results = Array.from(text.matchAll(OFFICIAL_RESULT_LINE_PATTERN), (match) => match[1]);
+  return results.length > 0 && results.every(
+    (result) => RESULT_WITHOUT_DECISION_PATTERN.test(result) && !OUTCOME_TERM_PATTERN.test(result)
+  );
+}
+
 export function extractResultText(value: string) {
   const text = normalizeSourceText(value)
     .replace(MINUTES_PAGE_HEADER_PATTERN, "")
@@ -600,6 +619,9 @@ export function extractResultText(value: string) {
       result
     )
   ) {
+    return null;
+  }
+  if (officialResultsRecordNoDecision(text) && classifyDecisionOutcome(result) !== "other") {
     return null;
   }
   return result;
