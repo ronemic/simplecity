@@ -126,6 +126,23 @@ export function correctedCardStatus(
   return PENDING_CARD_STATUSES.has(status) || status === "Passed" ? recorded : status;
 }
 
+/** Any wording that could record a decision, including a marked agenda's. */
+const RECORDED_DECISION_PATTERN =
+  /\b(?:pass(?:ed|es)|approved|adopted|carried|accepted|authorized|confirmed|awarded|appointed|granted|ratified|enacted|unanimous(?:ly)?|ayes?)\b/i;
+/** Any wording that could record that an item was put off or taken off the agenda. */
+const RECORDED_DELAY_PATTERN =
+  /\b(?:continued|postponed|tabled|deferred|recessed|rescheduled|withdrawn|removed|pulled|cancell?ed)\b/i;
+
+/**
+ * "Passed" and "Tabled" tell a reader what the body did. True when neither the
+ * item's official fields nor the text the status was chosen from shows it.
+ */
+export function claimsUnrecordedResult(status: string, official: OfficialItemAction, sourceText: string) {
+  if (status !== "Passed" && status !== "Tabled") return false;
+  if (officialItemStatusSignal(official)) return false;
+  return !(status === "Passed" ? RECORDED_DECISION_PATTERN : RECORDED_DELAY_PATTERN).test(sourceText);
+}
+
 const CLOSED_SESSION_SECTION = /\bclosed session\b/i;
 // "Reconvene Open Session and Report Out Action Taken in Closed Session" and
 // "Public Comment on Closed Session Items" happen in public.

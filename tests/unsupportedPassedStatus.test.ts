@@ -29,7 +29,7 @@ function meeting(rowText: string, extra: Partial<LlmReadyMeeting> = {}, item: Re
 function statusOf(source: LlmReadyMeeting, status = "Passed") {
   const issues: Array<{ outcome?: string; reason: string }> = [];
   const card = {
-    sourceItemId: "item-1",
+    sourceItemId: source.items?.length ? "item-1" : null,
     agendaItem: "River Terrace development amendment",
     whatIsHappening: ["The commission will hold a public hearing on the River Terrace development amendment."],
     whyItMatters: "The amendment changes what can be built at River Terrace.",
@@ -66,11 +66,23 @@ test("Passed stands when a source could record the vote", () => {
   // A marked agenda that states the action in the item's text.
   assert.equal(statusOf(meeting(`${AGENDA_ONLY} Motion carried 5-0.`)), "Passed");
   assert.equal(statusOf(meeting(`${AGENDA_ONLY} ACTION: Approved`)), "Passed");
-  // Minutes are on file, even if the vote is not in the item's own block.
+});
+
+test("minutes on file do not back a result the item's own text does not show", () => {
+  // San Francisco, 12/14 and 12/15/2026: the minutes recorded other items' votes.
   const minutes = { type: "Minutes", label: "Minutes", url: "https://city.example/minutes.pdf", extractedText: "Minutes of the meeting." };
   assert.equal(statusOf(meeting(AGENDA_ONLY, {
     documents: [{ type: "Agenda", label: "Agenda", url: SOURCE, extractedText: AGENDA_ONLY }, minutes]
-  } as unknown as Partial<LlmReadyMeeting>)), "Passed");
+  } as unknown as Partial<LlmReadyMeeting>)), "Upcoming vote");
+  // Without separate items the whole meeting is one text, and the minutes may hold the vote.
+  const whole = { documents: [minutes], items: [] } as unknown as Partial<LlmReadyMeeting>;
+  assert.equal(statusOf(meeting(AGENDA_ONLY, whole)), "Passed");
+});
+
+test("Tabled needs a source that shows the item was put off", () => {
+  assert.equal(statusOf(meeting(AGENDA_ONLY), "Tabled"), "Upcoming vote");
+  assert.equal(statusOf(meeting(`${AGENDA_ONLY} Continued to October 6.`), "Tabled"), "Tabled");
+  assert.equal(statusOf(meeting(AGENDA_ONLY, {}, { action: "CONTINUED", result: "Pass" }), "Tabled"), "Tabled");
 });
 
 test("other statuses of a past agenda-only item are left alone", () => {
