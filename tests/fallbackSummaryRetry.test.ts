@@ -211,6 +211,35 @@ test("a recommendation is not mistaken for a posted result", () => {
   assert.deepEqual(selectAgendaItemsForGeneration(after, cards).retainedItemIds, ["2"]);
 });
 
+test("a past meeting's card keeps a result that this run cannot see", () => {
+  // San Francisco: one run read the result in sf.gov's minutes, the next cannot open sf.gov.
+  const withResult = fixture();
+  withResult.status = "Past";
+  Object.assign(withResult.items![0], { action: "PASSED, ON FIRST READING", result: "Pass" });
+  const cards = withResult.items!.map((entry) => savedCard(withResult, entry));
+  const later = structuredClone(withResult);
+  Object.assign(later.items![0], { action: null, result: null });
+  assert.deepEqual(selectAgendaItemsForGeneration(later, cards).retainedItemIds, ["1", "2"]);
+
+  // A placeholder is not retried from the poorer source, but is once the result is back.
+  const placeholder = [{ ...cards[0], why_it_matters: officialSourceFallbackExplanation("validation_failed", "en") }, cards[1]];
+  assert.deepEqual(selectAgendaItemsForGeneration(later, placeholder).retainedItemIds, ["1", "2"]);
+  assert.deepEqual(selectAgendaItemsForGeneration(withResult, placeholder).retainedItemIds, ["2"]);
+
+  // Anything else that changed still counts.
+  const rewritten = (change: (meeting: LlmReadyMeeting) => void) => {
+    const changed = structuredClone(later);
+    change(changed);
+    return selectAgendaItemsForGeneration(changed, cards).meeting.items!.map((item) => item.externalId);
+  };
+  assert.deepEqual(rewritten((meeting) => { meeting.items![0].title += " and a parking agreement"; }), ["1"]);
+  assert.deepEqual(rewritten((meeting) => { meeting.items![0].rowText += " Revised amount: $200,000."; }), ["1"]);
+  assert.deepEqual(rewritten((meeting) => { meeting.items![0].action = "CONTINUED"; }), ["1"]);
+  assert.deepEqual(rewritten((meeting) => { meeting.timeText = "8:00 PM"; }), ["1", "2"]);
+  // Before the meeting, a dropped recommendation is a real change to the agenda.
+  assert.deepEqual(rewritten((meeting) => { meeting.status = "Upcoming"; }), ["1"]);
+});
+
 test("a card rejected twice for the same reason is not tried a third time", () => {
   const reason = "Card contained values not visible in the matched agenda item source text.";
   assert.equal(nextFallbackAttempts(0, { starved: false, rejection: reason }), 1);
