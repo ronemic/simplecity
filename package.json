@@ -124,6 +124,7 @@
     "pipeline:all": "PLAYWRIGHT_BROWSERS_PATH=0 node --import tsx/esm scripts/run-pipeline.ts --jurisdiction=all",
     "email:digests": "node --import tsx/esm scripts/send-weekly-digests.ts",
     "interests:santa-barbara": "node --import tsx/esm scripts/report-santa-barbara-interests.ts",
+    "db:check": "bash scripts/check-database.sh",
     "test": "SCRAPER_SITE_DELAY_MS=0 node --import tsx/esm --test tests/*.test.ts"
   },
   "dependencies": {

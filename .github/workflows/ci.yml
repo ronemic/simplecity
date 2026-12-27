@@ -35,8 +35,42 @@ jobs:
       - name: Lint
         run: npm run lint
 
+      # Without these the scanned-minutes test skips itself.
+      - name: Install OCR tools
+        uses: ./.github/actions/setup-ocr
+
       - name: Test
         run: npm test
 
       - name: Build
         run: npm run build
+
+  database:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        # Asking over TCP matters: the image's setup server answers on its socket
+        # before the real one is up.
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      PGHOST: 127.0.0.1
+      PGUSER: postgres
+      PGPASSWORD: postgres
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Build the database and check it
+        run: npm run db:check
