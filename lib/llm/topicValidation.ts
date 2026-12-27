@@ -187,12 +187,12 @@ export function parseTopicValidation(
 
   return parsed.cards.map((card) => {
     const candidate = candidates.find((value) => value.cardIndex === card.cardIndex)!;
-    const { action, recommendedAction, result, status } = candidate.item;
+    const { action, recommendedAction, result } = candidate.item;
     // This check runs last, so a guessed result here would reach readers. The
     // status the card already has was checked against the official record.
     return claimsUnrecordedResult(
       card.status,
-      { action: action || recommendedAction, result: result || status },
+      { action: action || recommendedAction, result },
       candidate.context
     )
       ? { ...card, status: null }

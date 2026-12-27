@@ -189,6 +189,9 @@ test("the topic check cannot add a result that no source records", () => {
   assert.deepEqual(guessed.cards[0].categoryTags, ["Parks & Environment"]);
   assert.equal(verifiedStatus({}, "Tabled").cards[0].status, summary.cards[0].status);
 
+  // The status of the whole file says nothing about this meeting.
+  assert.equal(verifiedStatus({ status: "Passed" }, "Passed").cards[0].status, summary.cards[0].status);
+
   assert.equal(verifiedStatus({ action: "ADOPTED", result: "Pass" }, "Passed").cards[0].status, "Passed");
   assert.equal(verifiedStatus({ rowText: "Library work plan. Motion carried 5-0." }, "Passed").cards[0].status, "Passed");
   assert.equal(verifiedStatus({ action: "CONTINUED", result: "Pass" }, "Tabled").cards[0].status, "Tabled");

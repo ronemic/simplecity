@@ -830,7 +830,6 @@ function buildAgendaItemSourceText(item: NonNullable<LlmReadyMeeting["items"]>[n
     item.action,
     item.result,
     item.rowText,
-    item.status,
     item.recommendedAction,
     item.legislationText,
     item.sourceUrl,
@@ -940,7 +939,7 @@ export function validationOptionsForMeeting(
             if (!matchedItem) return null;
             return {
               action: matchedItem.action || matchedItem.recommendedAction || null,
-              result: matchedItem.result || matchedItem.status || null
+              result: matchedItem.result || null
             };
           }
         }

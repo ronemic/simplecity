@@ -7,6 +7,7 @@ import type { ScrapePortalOptions } from "@/lib/scraper/primegov";
 import { isRequiredAgendaPacket, isUsableOfficialSourceText } from "@/lib/scraper/documentUsability";
 import { cleanText, slugify } from "@/lib/utils/slug";
 import { parseMeetingDate } from "@/lib/utils/date";
+import { rowTextWithoutFinalFileStatus } from "@/lib/utils/legistarFileStatus";
 import { withEffectiveSourceMeetingStatus } from "@/lib/utils/meetingStatus";
 import { filterMeetingsToWindow, getMeetingWindow, yearMonthInCivicTime } from "@/lib/utils/meetingWindow";
 import { mergeDiscoveredAgendaItemAttachments } from "@/lib/scraper/itemAttachments";
@@ -828,6 +829,7 @@ async function scrapeLegistarDetails(context: BrowserContext, meeting: LegistarM
           title: valueForHeader(["title"]),
           action: valueForHeader(["action"]),
           result: valueForHeader(["result", "action details"]),
+          fileStatus: valueForHeader(["status"]),
           sourceUrl,
           rowText: cleanTextInPage((row as HTMLElement).innerText || "")
         });
@@ -858,8 +860,9 @@ async function scrapeLegistarDetails(context: BrowserContext, meeting: LegistarM
       });
     }
 
-    const items = detail.items.map((item) => ({
+    const items = detail.items.map(({ fileStatus, ...item }) => ({
       ...item,
+      rowText: rowTextWithoutFinalFileStatus(item.rowText, { fileStatus, title: item.title }),
       externalId: makeLegistarItemExternalId(
         item.sourceUrl,
         [item.fileNumber, item.agendaNumber, item.title].filter(Boolean).join("-")

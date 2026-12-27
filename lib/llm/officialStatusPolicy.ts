@@ -16,7 +16,7 @@ export function applyOfficialStatusPolicy(
       item.externalId,
       {
         action: item.action || item.recommendedAction,
-        result: item.result || item.status
+        result: item.result
       }
     ])
   );

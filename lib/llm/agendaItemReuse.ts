@@ -4,6 +4,7 @@ import { extractMeetingWideParticipationContext, formatAgendaItemContexts } from
 import { buildSimpleCityUserPrompt, SIMPLECITY_SYSTEM_PROMPT } from "@/lib/llm/prompts";
 import { agendaItemsRequiringCards, canSummarizeAgendaItem } from "@/lib/llm/agendaItemCoverage";
 import { SUMMARY_VALIDATOR_VERSION } from "@/lib/llm/validateSummary";
+import { modelInputWithoutFileStatus } from "@/lib/utils/legistarFileStatus";
 import { cleanText } from "@/lib/utils/slug";
 import { officialSourceFallbackReason } from "@/lib/utils/summaryFallback";
 
@@ -135,7 +136,8 @@ export function agendaItemWithoutPostedResult(item: AgendaItem): AgendaItem | nu
 
 /**
  * Whether all that changed since the card was written is what a portal adds after
- * the meeting: the result, and links to its details and video.
+ * the meeting: the result, links to its details and video, and where the file went
+ * next.
  */
 function onlyPostMeetingDetailsChanged(
   meeting: LlmReadyMeeting,
@@ -151,7 +153,7 @@ function onlyPostMeetingDetailsChanged(
   const savedText = card.model_input_text;
   if (!savedText || savedHash !== itemTextInputHash(meeting, savedText)) return false;
   const comparable = (text: string) =>
-    text.replace(TRAILING_LINK_COLUMNS, "$1").replace(VIDEO_POSITION, "");
+    modelInputWithoutFileStatus(text, item).replace(TRAILING_LINK_COLUMNS, "$1").replace(VIDEO_POSITION, "");
   return [item, beforeResult].some(
     (candidate) => candidate &&
       comparable(formatAgendaItemContexts([candidate])) === comparable(savedText)
@@ -169,7 +171,8 @@ function onlySavedActionMissing(meeting: LlmReadyMeeting, item: AgendaItem, card
   const savedText = card.model_input_text;
   // As above, the hash proves the rest of the request is still the same.
   if (!savedText || rawValue(card.raw_llm_json, INPUT_HASH_KEY) !== itemTextInputHash(meeting, savedText)) return false;
-  const withoutAction = (text: string) => text.replace(/^Recommended action: .*$/m, "Recommended action:");
+  const withoutAction = (text: string) =>
+    modelInputWithoutFileStatus(text, item).replace(/^Recommended action: .*$/m, "Recommended action:");
   return withoutAction(formatAgendaItemContexts([item])) === withoutAction(savedText);
 }
 
