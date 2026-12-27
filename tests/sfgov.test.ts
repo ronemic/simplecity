@@ -107,6 +107,30 @@ test("a page without its embedded data is an error, not an empty calendar", () =
   assert.throws(() => parseSfgovPageProps("<html>maintenance</html>"), /did not contain its meeting data/);
 });
 
+test("an unreadable page's error says what sf.gov sent", async () => {
+  const failure = (response: () => Response) => scrapeMissingSfgovMeetings({
+    ...fakeSite([], []),
+    fetchImpl: (async () => response()) as typeof fetch,
+    legistarMeetings: [],
+    storedMeetings: []
+  }).then(() => assert.fail("expected an error"), (error: Error) => error.message);
+
+  const challenge = await failure(() => new Response(
+    "<html><head><title>Checking</title><script>var secretScript = 1;</script></head><body>Verify you are not a robot.</body></html>",
+    { status: 202, headers: { "content-type": "text/html", "x-amzn-waf-action": "challenge", "set-cookie": "session=abc" } }
+  ));
+  assert.match(challenge, /did not contain its meeting data\. Received HTTP 202; content-type: text\/html; x-amzn-waf-action: challenge; \d+ bytes; page text: "Checking Verify you are not a robot\."\.$/);
+  assert.doesNotMatch(challenge, /secretScript|session=abc/);
+
+  assert.match(await failure(() => new Response("", { status: 202 })), /Received HTTP 202; .*0 bytes; no page text\.$/);
+
+  const long = await failure(() => new Response(`<p>${"word ".repeat(5000)}</p>`));
+  assert.ok(long.length < 600, "a full page must not be copied into the log");
+
+  const cutOff = await failure(() => new Response('<script id="__NEXT_DATA__" type="application/json">{"props":</script>'));
+  assert.match(cutOff, /JSON.*Received HTTP 200; .*no page text\.$/);
+});
+
 test("meeting page links are sorted into agenda, minutes and item attachments", () => {
   const documents = parseSfgovMeetingDocuments(`
     <a href="/documents/1/bag121526_agenda.pdf">Agenda (PDF)</a>

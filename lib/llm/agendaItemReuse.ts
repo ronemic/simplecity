@@ -158,6 +158,21 @@ function onlyPostMeetingDetailsChanged(
   );
 }
 
+/**
+ * Whether a past meeting's source now shows no action for an item, and that is
+ * all that changed since the card was written. San Francisco's results come from
+ * sf.gov minutes that some runs cannot read. A result does not stop being true
+ * when a run cannot see it, so the card must not be rewritten without it.
+ */
+function onlySavedActionMissing(meeting: LlmReadyMeeting, item: AgendaItem, card: ExistingItemInput) {
+  if (meeting.status !== "Past" || cleanText(item.action || item.recommendedAction || "")) return false;
+  const savedText = card.model_input_text;
+  // As above, the hash proves the rest of the request is still the same.
+  if (!savedText || rawValue(card.raw_llm_json, INPUT_HASH_KEY) !== itemTextInputHash(meeting, savedText)) return false;
+  const withoutAction = (text: string) => text.replace(/^Recommended action: .*$/m, "Recommended action:");
+  return withoutAction(formatAgendaItemContexts([item])) === withoutAction(savedText);
+}
+
 export function withAgendaItemInputHash(raw: unknown, hash?: string) {
   if (!hash) return raw;
   return {
@@ -226,6 +241,10 @@ export function selectAgendaItemsForGeneration(
         return true;
       }
       retainedItemIds.push(item.externalId);
+    } else if (onlySavedActionMissing(meeting, item, card)) {
+      // Even a placeholder waits for a run that can see the action again.
+      retainedItemIds.push(item.externalId);
+      return false;
     }
     return !unchanged;
   });

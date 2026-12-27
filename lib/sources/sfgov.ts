@@ -91,6 +91,24 @@ export function parseSfgovPageProps(html: string): Record<string, unknown> {
   return props;
 }
 
+// x-amzn-waf-action names a bot check ("challenge" or "captcha") in front of the site.
+const SFGOV_DIAGNOSTIC_HEADERS = ["content-type", "server", "x-cache", "x-amz-cf-pop", "x-amzn-waf-action", "retry-after"];
+
+/** What sf.gov sent instead of a meeting page, so a run log alone can explain the failure. */
+function describeUnreadablePage(response: Response, html: string) {
+  const text = decodeHtml(html.replace(/<(script|style)\b[\s\S]*?<\/\1>/gi, " ")).slice(0, 200);
+  return [
+    `HTTP ${response.status}`,
+    ...SFGOV_DIAGNOSTIC_HEADERS.flatMap((name) => {
+      const value = response.headers.get(name);
+      return value ? [`${name}: ${value}`] : [];
+    }),
+    response.redirected ? `redirected to ${new URL(response.url).pathname}` : null,
+    `${Buffer.byteLength(html)} bytes`,
+    text ? `page text: "${text}"` : "no page text"
+  ].filter(Boolean).join("; ");
+}
+
 async function fetchSfgovPageProps(path: string, dependencies: SfgovDependencies) {
   const fetchImpl = dependencies.fetchImpl || fetch;
   const url = new URL(path, SFGOV_ORIGIN).toString();
@@ -112,7 +130,13 @@ async function fetchSfgovPageProps(path: string, dependencies: SfgovDependencies
         retryable = response.status >= 500;
         throw new Error(`HTTP ${response.status}`);
       }
-      return parseSfgovPageProps(await response.text());
+      const html = await response.text();
+      try {
+        return parseSfgovPageProps(html);
+      } catch (error) {
+        const reason = error instanceof Error ? error.message : String(error);
+        throw new Error(`${reason} Received ${describeUnreadablePage(response, html)}.`);
+      }
     } catch (error) {
       if (!retryable || attempt >= SFGOV_REQUEST_ATTEMPTS) {
         throw new Error(`Could not read ${url}: ${error instanceof Error ? error.message : String(error)}`);
