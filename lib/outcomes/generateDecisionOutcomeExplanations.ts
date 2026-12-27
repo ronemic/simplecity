@@ -125,7 +125,7 @@ function preservesCanonicalMeaning(
   }
   if (input.canonicalStatus === "approved") return /\b(?:approved|adopted|passed|carried|authorized)\b/.test(text);
   if (input.canonicalStatus === "amended") return /\bamend/.test(text);
-  if (input.canonicalStatus === "continued") return /\b(?:continued|postponed|deferred|returns?)\b/.test(text);
+  if (input.canonicalStatus === "continued") return /\b(?:continued|postponed|tabled|deferred|returns?)\b/.test(text);
   if (input.canonicalStatus === "rejected") return /\b(?:rejected|denied|failed|defeated)\b/.test(text);
   if (input.canonicalStatus === "no_action") return /\bno action\b/.test(text);
   if (input.canonicalStatus === "withdrawn") return /\bwithdr(?:aw|ew)/.test(text);

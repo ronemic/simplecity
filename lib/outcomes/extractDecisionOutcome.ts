@@ -285,6 +285,9 @@ export function outcomeHeadline(kind: DecisionOutcomeKind, value: string) {
       /\bcontinued\s+to\s+([A-Z][a-z]+\s+\d{1,2})(?:,\s*\d{4})?/i
     );
     if (continuedDate) return `Continued to ${continuedDate[1]}`;
+    // "Continued" promises that the item returns. San Francisco tables an item to
+    // end it, so repeat the record's own word.
+    if (/\btabled\b/.test(text) && !/\bcontinued\b/.test(text)) return "Tabled";
     return "Continued";
   }
   if (kind === "rejected") {

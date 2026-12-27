@@ -166,3 +166,36 @@ test("a card whose body is only the source placeholder is not publishable", () =
     true
   );
 });
+
+test("a tabled item is reported as tabled, not as continued to a later meeting", () => {
+  // San Francisco tables an item to end it; Los Altos may table one to an open date.
+  const committee = { jurisdictionSlug: "san-francisco", title: "Rules Committee", meetingType: "Rules Committee" };
+  for (const action of [
+    "TABLED",
+    "TABLED BY OPERATION OF LAW",
+    "Chair Walton moved that this Motion be TABLED. The motion carried by the following vote: Ayes: 3 - Walton, Sherrill, Mandelman"
+  ]) {
+    const outcome = interpretOfficialAction(action, "Pass", committee);
+    assert.equal(outcome.headline, "Tabled");
+    assert.equal(outcome.kind, "continued");
+  }
+  assert.equal(
+    interpretOfficialAction("Tabled and continued to June 9, 2026", null, committee).headline,
+    "Continued to June 9"
+  );
+
+  const input = {
+    id: "card-1",
+    title: "Affordable Grocery Fund",
+    canonicalStatus: "continued" as const,
+    canonicalHeadline: "Tabled",
+    fallbackSummary: "The item “Affordable Grocery Fund” was tabled.",
+    fallbackNextStep: null,
+    sourceContext: "TABLED | Pass"
+  };
+  const summary = "The committee tabled the Affordable Grocery Fund measure.";
+  assert.equal(
+    validateDecisionOutcomeExplanation(input, { canonicalHeadline: "Tabled", summary })?.summary,
+    summary
+  );
+});

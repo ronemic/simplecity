@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import {
+  SummaryCard,
   commentSummary,
   isOfficialSourceFallbackCard,
   officialSourceFallbackInfo,
@@ -239,4 +242,33 @@ test("upcoming vote badges without a meeting date fall back to the localized lab
 
   assert.equal(statusSummary(card, "es").label, t("es", "voteUpcoming"));
   assert.equal(statusSummary(card, "en").label, t("en", "voteUpcoming"));
+});
+
+test("a missing detail is shown in the page's language, whichever placeholder was saved", () => {
+  const english = "Not listed in the source document.";
+  const spanish = "No indicado en el documento fuente.";
+  const render = (saved: string, locale: "en" | "es") =>
+    renderToStaticMarkup(createElement(SummaryCard, {
+      card: {
+        id: "card-1",
+        agenda_item: "Discuss the workplan",
+        what_is_happening: "The commission will discuss its workplan.",
+        why_it_matters: saved,
+        how_to_act_attend: "Attend at 70 West Hedding Street.",
+        how_to_act_email: saved,
+        how_to_act_submit_comment: saved
+      } as SummaryCardRow,
+      locale,
+      presentation: "share"
+    }));
+
+  for (const [saved, locale, shown, hidden] of [
+    [spanish, "en", english, spanish],
+    [english, "es", spanish, english]
+  ] as const) {
+    const markup = render(saved, locale);
+    assert.match(markup, /Attend at 70 West Hedding Street\./);
+    assert.ok(!markup.includes(hidden), `${locale} page shows "${hidden}"`);
+    assert.equal(markup.split(shown).length - 1, 3);
+  }
 });
