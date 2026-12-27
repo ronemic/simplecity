@@ -4,6 +4,7 @@ import { ALL_CATEGORIES } from "@/lib/constants";
 import { CARD_STATUSES } from "@/lib/cardStatus";
 import type { AgendaItem, LlmReadyMeeting, SimpleCitySummary } from "@/lib/types";
 import { findAgendaItemForCard } from "@/lib/scraper/agendaItemContext";
+import { claimsUnrecordedResult } from "@/lib/utils/officialItemStatus";
 import { cleanText } from "@/lib/utils/slug";
 import { uniqueSourceItemIds } from "@/lib/utils/sourceItemIdentity";
 
@@ -184,12 +185,25 @@ export function parseTopicValidation(
     }
   }
 
-  return parsed.cards;
+  return parsed.cards.map((card) => {
+    const candidate = candidates.find((value) => value.cardIndex === card.cardIndex)!;
+    const { action, recommendedAction, result, status } = candidate.item;
+    // This check runs last, so a guessed result here would reach readers. The
+    // status the card already has was checked against the official record.
+    return claimsUnrecordedResult(
+      card.status,
+      { action: action || recommendedAction, result: result || status },
+      candidate.context
+    )
+      ? { ...card, status: null }
+      : card;
+  });
 }
 
 export function applyTopicValidation(
   summary: SimpleCitySummary,
-  verified: Array<{ cardIndex: number; categoryTags: string[]; status: string }>
+  /** A null status keeps the one the card already has. */
+  verified: Array<{ cardIndex: number; categoryTags: string[]; status: string | null }>
 ): SimpleCitySummary {
   const verifiedByIndex = new Map(verified.map((card) => [card.cardIndex, card]));
   return {
@@ -209,7 +223,7 @@ export function applyTopicValidation(
             ...summary.translations.es,
             cards: summary.translations.es.cards.map((card, cardIndex) => {
               const verification = verifiedByIndex.get(cardIndex);
-              return card && verification ? { ...card, status: verification.status } : card;
+              return card && verification?.status ? { ...card, status: verification.status } : card;
             })
           }
         }

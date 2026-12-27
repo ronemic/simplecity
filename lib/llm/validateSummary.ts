@@ -13,6 +13,7 @@ import { uniqueSourceItemIds } from "@/lib/utils/sourceItemIdentity";
 import { extractMeetingWideParticipationContext } from "@/lib/scraper/agendaItemContext";
 import { civicCalendarDay, parseMeetingDate } from "@/lib/utils/date";
 import {
+  claimsUnrecordedResult,
   ACTED_ON_CARD_STATUSES,
   correctedCardStatus,
   officialItemStatusSignal,
@@ -242,7 +243,7 @@ export type SummaryValidationOptions = {
     sourceItemId: string | null,
     agendaItem: string
   ) => { action: string | null; result: string | null } | null;
-  /** Minutes on file may record a vote that the item's own text does not show. */
+  /** Without separate items, minutes on file may record a vote the checked text does not show. */
   hasMinutes?: boolean;
   onIssue?: (issue: SummaryValidationIssue) => void;
 };
@@ -862,10 +863,6 @@ function maxConfidenceForMeeting(meeting: LlmReadyMeeting): "high" | "medium" | 
   return "high";
 }
 
-/** Any wording that could record a decision, including a marked agenda's. */
-const RECORDED_DECISION_PATTERN =
-  /\b(?:pass(?:ed|es)|approved|adopted|carried|accepted|authorized|confirmed|awarded|appointed|granted|ratified|enacted|unanimous(?:ly)?|ayes?)\b/i;
-
 export function validationOptionsForMeeting(
   meeting: LlmReadyMeeting,
   onIssue?: (issue: SummaryValidationIssue) => void
@@ -1222,18 +1219,17 @@ export function validateSimpleCitySummary(
       }
 
       if (
-        status === "Passed" &&
         options.meetingStatus === "Past" &&
-        !officialSignal &&
-        options.hasMinutes === false &&
-        !RECORDED_DECISION_PATTERN.test(groundingSourceText)
+        // An item's card is written from that item's text alone, never from the
+        // minutes, so a result the text does not show is a guess.
+        (options.sourceTextForCard || options.hasMinutes === false) &&
+        claimsUnrecordedResult(status, officialAction || {}, groundingSourceText)
       ) {
-        // Only the agenda is on file, so nothing shows a vote took place. The
-        // pending status reads "Awaiting official result" once the meeting is over
-        // and is replaced when the result is recorded.
+        // The pending status reads "Awaiting official result" once the meeting is
+        // over and is replaced when the result is recorded.
         reportIssue({
           agendaItem: card.agendaItem,
-          reason: 'No source records a decision on this item, so status "Passed" was replaced with "Upcoming vote".',
+          reason: `No source records a decision on this item, so status "${status}" was replaced with "Upcoming vote".`,
           cardIndex: index,
           repairable: false,
           outcome: "warning"
