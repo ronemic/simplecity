@@ -1253,7 +1253,7 @@ security definer
 set search_path = public
 as $$
 declare
-  current_time timestamptz := clock_timestamp();
+  checked_at timestamptz := clock_timestamp();
   current_row public.security_rate_limits%rowtype;
   retry_after integer := 0;
 begin
@@ -1273,18 +1273,18 @@ begin
   where key_hash = p_key_hash
   for update;
 
-  if current_row.blocked_until is not null and current_row.blocked_until > current_time then
-    retry_after := greatest(1, ceil(extract(epoch from (current_row.blocked_until - current_time)))::integer);
+  if current_row.blocked_until is not null and current_row.blocked_until > checked_at then
+    retry_after := greatest(1, ceil(extract(epoch from (current_row.blocked_until - checked_at)))::integer);
     return query select false, retry_after;
     return;
   end if;
 
-  if current_row.window_started_at + make_interval(secs => p_window_seconds) <= current_time then
+  if current_row.window_started_at + make_interval(secs => p_window_seconds) <= checked_at then
     update public.security_rate_limits
-    set window_started_at = current_time,
+    set window_started_at = checked_at,
         request_count = 1,
         blocked_until = null,
-        updated_at = current_time
+        updated_at = checked_at
     where key_hash = p_key_hash;
     return query select true, 0;
     return;
@@ -1292,8 +1292,8 @@ begin
 
   if current_row.request_count >= p_limit then
     update public.security_rate_limits
-    set blocked_until = current_time + make_interval(secs => p_block_seconds),
-        updated_at = current_time
+    set blocked_until = checked_at + make_interval(secs => p_block_seconds),
+        updated_at = checked_at
     where key_hash = p_key_hash;
     return query select false, p_block_seconds;
     return;
@@ -1302,7 +1302,7 @@ begin
   update public.security_rate_limits
   set request_count = request_count + 1,
       blocked_until = null,
-      updated_at = current_time
+      updated_at = checked_at
   where key_hash = p_key_hash;
 
   return query select true, 0;

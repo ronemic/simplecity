@@ -12,6 +12,8 @@ begin
       format('%s should read card text', visitor);
     assert not has_column_privilege(visitor, 'public.summary_cards', 'raw_llm_json', 'select'),
       format('%s must not read raw model output', visitor);
+    assert not has_column_privilege(visitor, 'public.summary_card_translations', 'raw_llm_json', 'select'),
+      format('%s must not read raw translation output', visitor);
     assert not has_column_privilege(visitor, 'public.meetings', 'llm_input_text', 'select'),
       format('%s must not read model input', visitor);
     assert not has_table_privilege(visitor, 'public.security_rate_limits', 'select'),
