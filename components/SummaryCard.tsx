@@ -35,6 +35,7 @@ import {
 import { dateKeyFromDate } from "@/lib/utils/calendarGrid";
 import { cn } from "@/lib/utils/cn";
 import { categoryLabel, type Locale, statusLabel, t } from "@/lib/i18n";
+import { isMissingSourceValue } from "@/lib/utils/cardContent";
 import { cardPreviewText, cardSummaryPoints } from "@/lib/utils/cardShare";
 import { outcomeLabel } from "@/lib/cardEvents";
 import { isAwaitingDecisionResult } from "@/lib/utils/decisionResultFilter";
@@ -47,6 +48,11 @@ import { safeHttpUrl } from "@/lib/utils/safeUrl";
 function compactList(items: string[] | null | undefined, locale: Locale) {
   if (!items || items.length === 0) return t(locale, "notListed");
   return items.slice(0, 3).join(", ");
+}
+
+/** Some cards hold the "not listed" placeholder in the other language. */
+function textOrNotListed(value: string | null | undefined, locale: Locale) {
+  return value && !isMissingSourceValue(value) ? value : t(locale, "notListedInSource");
 }
 
 export function officialSourceFallbackInfo(
@@ -591,7 +597,7 @@ export function SummaryCard({
                 <p className="text-xs font-black uppercase text-black/[0.55]">{t(locale, "whyItMatters")}</p>
                 <p className="mt-2">
                   <HighlightedText
-                    text={card.why_it_matters || t(locale, "notListedInSource")}
+                    text={textOrNotListed(card.why_it_matters, locale)}
                     query={highlight}
                     shortWords={shortWords}
                   />
@@ -616,7 +622,7 @@ export function SummaryCard({
                   <p>
                     <span className="font-bold text-ink">{locale === "es" ? "Asistir: " : "Attend: "}</span>
                     <HighlightedText
-                      text={card.how_to_act_attend || t(locale, "notListedInSource")}
+                      text={textOrNotListed(card.how_to_act_attend, locale)}
                       query={highlight}
                       shortWords={shortWords}
                     />
@@ -624,7 +630,7 @@ export function SummaryCard({
                   <p>
                     <span className="font-bold text-ink">{locale === "es" ? "Correo electrónico: " : "Email: "}</span>
                     <HighlightedText
-                      text={card.how_to_act_email || t(locale, "notListedInSource")}
+                      text={textOrNotListed(card.how_to_act_email, locale)}
                       query={highlight}
                       shortWords={shortWords}
                     />
@@ -632,7 +638,7 @@ export function SummaryCard({
                   <p>
                     <span className="font-bold text-ink">{t(locale, "submitComment")}: </span>
                     <HighlightedText
-                      text={card.how_to_act_submit_comment || t(locale, "notListedInSource")}
+                      text={textOrNotListed(card.how_to_act_submit_comment, locale)}
                       query={highlight}
                       shortWords={shortWords}
                     />
