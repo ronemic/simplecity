@@ -114,6 +114,7 @@ export type AgendaItem = {
   recordedIn?: { dateText: string; sourceUrl: string } | null;
   sourceUrl: string;
   rowText: string;
+  /** Where the whole file stands, from its own page. It changes after the meeting, so it is never this meeting's result. */
   status?: string | null;
   meetingBody?: string | null;
   onAgenda?: string | null;

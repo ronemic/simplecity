@@ -103,7 +103,7 @@ function fallbackStatus(meeting: LlmReadyMeeting, item: AgendaItem) {
   // record already settled would otherwise be published as still pending.
   const officialStatus = cardStatusForOfficialItem({
     action: item.action || item.recommendedAction,
-    result: item.result || item.status
+    result: item.result
   });
   if (officialStatus) return officialStatus;
   const actionText = [item.title, item.action, item.recommendedAction, item.rowText]
