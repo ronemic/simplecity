@@ -5,6 +5,7 @@ import {
   classifyEscribeDocument,
   normalizeEscribeMeetingRecords,
   escribeHtmlAgendaFallback,
+  fillHiddenEmails,
   shouldDownloadEscribeAgendaFallback,
   shouldDownloadEscribeDocument,
   type EscribeMeetingRecord
@@ -145,5 +146,28 @@ test("keeps submitted comments linked without downloading their bodies", () => {
       url: `${portalUrl}FileStream.ashx?DocumentId=244`
     }, portalUrl),
     true
+  );
+});
+
+test("gives the city's comment address only where the agenda asks for comments", () => {
+  const address = getJurisdictionBySlug("foster-city")?.publicCommentEmail;
+  assert.equal(address, "publiccomment@fostercity.org");
+  // Sentences from Foster City and Santa Maria agendas; pages use a no-break space.
+  const comments =
+    "Written public comments for the record may be submitted in advance by 4:00 p.m. the day of the meeting by email to: [email\u00a0protected] and will be made part of the written record.";
+  assert.match(fillHiddenEmails(comments, address), /by email to: publiccomment@fostercity\.org and will/);
+  for (const other of [
+    "contact the City Clerk’s Department at (650) 286-3250 or [email protected] at least 72 hours in advance",
+    "Public comments are welcome. Project Planner: Helen Telfer, Senior Planner, (650) \u00ad286-\u00ad3245 or [email protected]",
+    "Public comments are welcome.\nFor accommodations contact the Management Analyst at [email protected]"
+  ]) {
+    const filled = fillHiddenEmails(other, address);
+    assert.doesNotMatch(filled, /publiccomment@|protected/);
+    assert.match(filled, /the email address listed on the official agenda/);
+  }
+  // A city whose address is not set keeps a true instruction instead of the placeholder.
+  assert.equal(
+    fillHiddenEmails("to submit a public comment on any item may do so by emailing [email protected] or mailing"),
+    "to submit a public comment on any item may do so by emailing the email address listed on the official agenda or mailing"
   );
 });

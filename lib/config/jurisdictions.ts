@@ -79,6 +79,12 @@ export type JurisdictionConfig = {
   primegovUrl?: string;
   escribeUrl?: string;
   escribeStartDate?: string;
+  /**
+   * The address the agendas give for public comments. eSCRIBE pages hide email
+   * addresses from automated readers, so it is set here, copied from an official
+   * document that prints it.
+   */
+  publicCommentEmail?: string;
   iqm2Url?: string;
   legistarUrl?: string;
   legistarClient?: string;
@@ -349,6 +355,7 @@ export function getJurisdictions(): JurisdictionConfig[] {
       escribeUrl:
         process.env.FOSTER_CITY_ESCRIBE_URL ||
         DEFAULT_FOSTER_CITY_ESCRIBE_URL,
+      publicCommentEmail: "publiccomment@fostercity.org",
       // The City's migration page assigns meetings after August 12 to eSCRIBE.
       // Earlier records were copied into eSCRIBE but remain PrimeGov archive records.
       escribeStartDate: "August 13, 2026",

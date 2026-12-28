@@ -292,10 +292,28 @@ export function escribeHtmlAgendaFallback(meeting: PrimeGovMeeting, portalUrl: s
   return { type: "HTML Agenda", label: "Agenda (HTML)", url: url.toString() };
 }
 
+const HIDDEN_EMAIL = /\[email\s+protected\]/gi;
+const UNKNOWN_EMAIL = "the email address listed on the official agenda";
+
+/**
+ * eSCRIBE pages show "[email protected]" to automated readers. The sentence about
+ * public comments gets the city's known address. Any other hidden address belongs
+ * to a clerk or planner, so it is described and never guessed or decoded.
+ */
+export function fillHiddenEmails(text: string, publicCommentEmail?: string) {
+  return text.replace(HIDDEN_EMAIL, (_placeholder, offset: number) => {
+    const line = text.slice(text.lastIndexOf("\n", offset - 1) + 1, offset);
+    const forComments = /\bcomments?\b/i.test(line.slice(-250)) &&
+      !/\(?\d{3}\)?[-\s\u00ad]*\d{3}[-\s\u00ad]*\d{4}/.test(line.slice(-60));
+    return forComments && publicCommentEmail ? publicCommentEmail : UNKNOWN_EMAIL;
+  });
+}
+
 async function enrichHtmlAgenda(
   context: BrowserContext,
   meeting: PrimeGovMeeting,
-  portalUrl: string
+  portalUrl: string,
+  publicCommentEmail?: string
 ) {
   const linkedHtmlAgenda = meeting.documents.find((document) => document.type === "HTML Agenda");
   const htmlAgenda = linkedHtmlAgenda || escribeHtmlAgendaFallback(meeting, portalUrl);
@@ -317,7 +335,10 @@ async function enrichHtmlAgenda(
     // optional representation is unavailable, not an extraction failure.
     if (!linkedHtmlAgenda && await page.locator(".Agenda").count() === 0) return;
     await page.waitForSelector(".Agenda", { timeout: 30_000 });
-    const text = normalizePrimeGovHtmlAgendaText(await page.locator(".Agenda").innerText());
+    const text = fillHiddenEmails(
+      normalizePrimeGovHtmlAgendaText(await page.locator(".Agenda").innerText()),
+      publicCommentEmail
+    );
     if (isUsablePrimeGovHtmlAgendaText(text)) meeting.htmlAgendaText = text;
 
     const rawItems = await page.evaluate<Array<{
@@ -347,7 +368,12 @@ async function enrichHtmlAgenda(
       }).filter((item) => item.id && item.title);
     })()`);
 
-    const items: AgendaItem[] = rawItems.map((item) => {
+    const items: AgendaItem[] = rawItems.map((rawItem) => {
+      const item = {
+        ...rawItem,
+        title: fillHiddenEmails(rawItem.title, publicCommentEmail),
+        description: rawItem.description && fillHiddenEmails(rawItem.description, publicCommentEmail)
+      };
       const itemUrl = new URL(htmlAgenda.url);
       itemUrl.searchParams.set("Item", item.id);
       const attachments = item.attachments.map((attachment): PrimeGovDocument => ({
@@ -541,7 +567,7 @@ export async function scrapeEscribeMeetings(
     if (options.scrapeHtmlAgendas ?? true) {
       for (const meeting of meetings) {
         if (options.shouldStop?.()) break;
-        await enrichHtmlAgenda(context, meeting, portalUrl);
+        await enrichHtmlAgenda(context, meeting, portalUrl, options.jurisdiction.publicCommentEmail);
         if (options.jurisdiction.slug === "santa-maria") {
           for (const item of meeting.items || []) {
             if (isSantaMariaSectionHeading(item.title || "")) item.itemType = "Section Heading";

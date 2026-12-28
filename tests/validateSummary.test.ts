@@ -1604,3 +1604,37 @@ test("rejects a Passed card when the official record shows the item was continue
   assert.equal(result.cards.length, 0);
   assert.ok(issues.some((issue) => /continued/.test(issue.reason)), JSON.stringify(issues));
 });
+
+test("asks for a repair when a card reports the start of a process as its final decision", () => {
+  const sourceText =
+    "Agenda item 66. Initiating Landmark Designation - Valencia Rose. Resolution initiating landmark designation for Valencia Rose. 7:00 PM.";
+  const validate = (point: string) => {
+    const issues: Array<{ reason: string; repairable?: boolean }> = [];
+    const result = validateSimpleCitySummary(
+      {
+        ...baseSummary,
+        cards: [groundedCard({
+          sourceItemId: "item-66",
+          agendaItem: "Landmark status for Valencia Rose",
+          whatIsHappening: [point],
+          whyItMatters: "It concerns a historic building."
+        })]
+      },
+      {
+        fallbackSource: "https://city.example/agendas/4",
+        allowedSourceUrls: ["https://city.example/agendas/4"],
+        allowedSourceItemIds: ["item-66"],
+        sourceText,
+        sourceTextForCard: () => sourceText,
+        sourceIdentityForCard: () => ({ title: "Initiating Landmark Designation - Valencia Rose", agendaNumber: "66" }),
+        onIssue: (issue) => issues.push(issue)
+      }
+    );
+    return { cards: result.cards.length, issue: issues.find((issue) => /only initiates/.test(issue.reason)) };
+  };
+
+  const dropped = validate("The Board will adopt a resolution designating Valencia Rose as a landmark.");
+  assert.equal(dropped.cards, 0);
+  assert.equal(dropped.issue?.repairable, true);
+  assert.equal(validate("The Board will consider starting landmark designation for Valencia Rose.").cards, 1);
+});
