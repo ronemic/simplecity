@@ -65,8 +65,10 @@ function currentMeetingBoundary(text: string) {
     /\b(?:(?:COMMISSION|COMMITTEE|COUNCIL|BOARD) REPORTS?\s+\d+(?:\.\d+)?[\s\S]{0,200}?)?[A-Z][A-Z &()/.-]{2,120}\s+STAFF REPORT\b/
   );
   const packetAttachment = text.search(/\bATTACHMENTS?\s+\d*\s+(?:EAST PALO ALTO|CITY OF|COUNTY OF)\b/);
+  // Some Menlo Park PDFs draw a heading's first letter apart, which extracts as
+  // "G.A\ndjournment". Missing it reads the attached old minutes as new items.
   const adjournment = text.search(
-    /(?:^|\n)\s*(?:(?:[A-Z]|\d{1,2})\s*[.):-]\s*)?ADJOURNMENT\b/im
+    /(?:^|\n)\s*(?:(?:[A-Z]|\d{1,2})\s*[.):-]\s*)?A\s?DJOURNMENT\b/im
   );
   const boundary = [staffReport, packetAttachment, adjournment]
     .filter((index) => index > 0)
