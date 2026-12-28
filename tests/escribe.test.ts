@@ -4,6 +4,7 @@ import { getJurisdictionBySlug } from "@/lib/config/jurisdictions";
 import {
   classifyEscribeDocument,
   normalizeEscribeMeetingRecords,
+  publicCommentEmailFor,
   escribeHtmlAgendaFallback,
   fillHiddenEmails,
   shouldDownloadEscribeAgendaFallback,
@@ -169,5 +170,22 @@ test("gives the city's comment address only where the agenda asks for comments",
   assert.equal(
     fillHiddenEmails("to submit a public comment on any item may do so by emailing [email protected] or mailing"),
     "to submit a public comment on any item may do so by emailing the email address listed on the official agenda or mailing"
+  );
+});
+
+test("uses the comment address of the body that is meeting", () => {
+  const santaMaria = getJurisdictionBySlug("santa-maria")!;
+  for (const [title, address] of [
+    ["City Council Meeting", "cityclerk@cityofsantamaria.org"],
+    ["Special City Council Meeting", "cityclerk@cityofsantamaria.org"],
+    ["Planning Commission", "deady@cityofsantamaria.org"],
+    ["Recreation and Parks Commission", "RP-Clerk@cityofsantamaria.org"],
+    ["Block Grants Advisory Committee", "communityprograms@cityofsantamaria.org"],
+    // A body nobody has looked up must not get another body's address.
+    ["Library Board of Trustees", undefined]
+  ] as const) assert.equal(publicCommentEmailFor(santaMaria, title), address);
+  assert.equal(
+    publicCommentEmailFor(getJurisdictionBySlug("foster-city")!, "Planning Commission Regular Meeting"),
+    "publiccomment@fostercity.org"
   );
 });

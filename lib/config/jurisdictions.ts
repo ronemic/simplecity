@@ -85,6 +85,8 @@ export type JurisdictionConfig = {
    * document that prints it.
    */
   publicCommentEmail?: string;
+  /** For cities where each body has its own address, by the body's name. */
+  publicCommentEmailByBody?: Record<string, string>;
   iqm2Url?: string;
   legistarUrl?: string;
   legistarClient?: string;
@@ -598,6 +600,12 @@ export function getJurisdictions(): JurisdictionConfig[] {
       name: "Santa Maria", officialName: "City of Santa Maria", slug: "santa-maria",
       regionSlug: "santa-barbara", platform: "escribe", timezone: "America/Los_Angeles",
       sourceUrl: DEFAULT_SANTA_MARIA_ESCRIBE_URL, escribeUrl: DEFAULT_SANTA_MARIA_ESCRIBE_URL,
+      publicCommentEmailByBody: {
+        "City Council": "cityclerk@cityofsantamaria.org",
+        "Planning Commission": "deady@cityofsantamaria.org",
+        "Recreation and Parks Commission": "RP-Clerk@cityofsantamaria.org",
+        "Block Grants Advisory Committee": "communityprograms@cityofsantamaria.org"
+      },
       supabaseUrl: santaBarbara?.url, supabaseAnonKey: santaBarbara?.anonKey,
       supabaseServiceRoleKey: santaBarbara?.serviceRoleKey
     },

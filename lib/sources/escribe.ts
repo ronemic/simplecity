@@ -309,6 +309,16 @@ export function fillHiddenEmails(text: string, publicCommentEmail?: string) {
   });
 }
 
+/** The address for comments on this meeting, or undefined when it is not known. */
+export function publicCommentEmailFor(
+  jurisdiction: Pick<JurisdictionConfig, "publicCommentEmail" | "publicCommentEmailByBody">,
+  meetingTitle: string
+) {
+  const body = Object.keys(jurisdiction.publicCommentEmailByBody || {})
+    .find((name) => meetingTitle.toLowerCase().includes(name.toLowerCase()));
+  return body ? jurisdiction.publicCommentEmailByBody?.[body] : jurisdiction.publicCommentEmail;
+}
+
 async function enrichHtmlAgenda(
   context: BrowserContext,
   meeting: PrimeGovMeeting,
@@ -567,7 +577,9 @@ export async function scrapeEscribeMeetings(
     if (options.scrapeHtmlAgendas ?? true) {
       for (const meeting of meetings) {
         if (options.shouldStop?.()) break;
-        await enrichHtmlAgenda(context, meeting, portalUrl, options.jurisdiction.publicCommentEmail);
+        await enrichHtmlAgenda(
+          context, meeting, portalUrl, publicCommentEmailFor(options.jurisdiction, meeting.title)
+        );
         if (options.jurisdiction.slug === "santa-maria") {
           for (const item of meeting.items || []) {
             if (isSantaMariaSectionHeading(item.title || "")) item.itemType = "Section Heading";
