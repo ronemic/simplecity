@@ -523,3 +523,25 @@ test("wrapped and flattened property labels never turn decimal values into headi
     assert.match(items[0].rowText, /1.098/);
   }
 });
+
+test("minutes attached after an adjournment heading with a detached first letter are not this meeting's items", () => {
+  // As extracted from Menlo Park's April 15, 2026 Environmental Quality Commission packet.
+  const text = [
+    "A. Call To Order",
+    "D. Regular Business",
+    "D1. Recognize outgoing Commissioners ",
+    "D2. Approve the March 18, 2026, Environmental Quality Commission meeting minutes (Attachment) ",
+    "G.A",
+    "djournment",
+    "6620. (Posted: 4/9/2026)",
+    "GULAR MEETING MINUTES – DRAFT ",
+    "D1. Approve the February 26, 2026, Environmental Quality Commission meeting minutes (Attachment)",
+    "ACTION: Motion and second (Hill/ Hedley), to approve the minutes, passed 7-0.",
+    "E1. Reports and announcements from staff and Commissioners",
+    "G.Adjournment"
+  ].join("\n");
+  assert.deepEqual(
+    extractAgendaItemsFromText(meeting, text).map((item) => `${item.agendaNumber} ${item.title?.slice(0, 27)}`),
+    ["D1 Recognize outgoing Commissi", "D2 Approve the March 18, 2026,"]
+  );
+});
