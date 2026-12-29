@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   extractMeetingWideParticipationContext,
+  hiddenCommentInstructions,
   extractAgendaItemsFromText,
   formatAgendaItemContexts,
   mergeAgendaItems
@@ -544,4 +545,43 @@ test("minutes attached after an adjournment heading with a detached first letter
     extractAgendaItemsFromText(meeting, text).map((item) => `${item.agendaNumber} ${item.title?.slice(0, 27)}`),
     ["D1 Recognize outgoing Commissi", "D2 Approve the March 18, 2026,"]
   );
+});
+
+const COUNTY_NOTICE = `Agenda
+Telephone (408) 299-5001
+${"-- Supporting documents are available for review before the meeting.\n".repeat(60)}`;
+
+test("finds comment rules printed after the adjournment line", () => {
+  const rule = hiddenCommentInstructions(`CITY COUNCIL AGENDA
+SEE END OF AGENDA FOR OPTIONS AND INSTRUCTIONS
+CALL TO ORDER
+1. Contract approval
+ADJOURNMENT
+PUBLIC COMMENTS/REQUEST TO SPEAK
+Prior to the Meeting
+Send comments to: clerk@cityofsanmateo.org until 4 p.m. the day of the meeting.
+By Zoom: select the “Raise Your Hand” icon and you will be called on.
+`);
+  assert.match(rule, /clerk@cityofsanmateo\.org until 4 p\.m\./);
+  assert.match(rule, /Raise Your Hand/);
+  assert.doesNotMatch(rule, /\n/);
+});
+
+test("finds comment rules below a notice too long for the shared context", () => {
+  const rule = hiddenCommentInstructions(`${COUNTY_NOTICE}
+Written public comments may be submitted at the meeting or emailed to BoardOperations@cob.sccgov.org.
+1. Call to Order.
+`);
+  assert.match(rule, /^Written public comments may be submitted at the meeting or emailed to BoardOperations/);
+});
+
+test("adds no comment rule that is already shown, belongs to a report, or is not about comments", () => {
+  const shown = "Email comments to clerk@city.example.\nCALL TO ORDER\n1. Contract\nADJOURNMENT\n";
+  assert.equal(hiddenCommentInstructions(shown), "");
+  assert.equal(hiddenCommentInstructions(
+    "CALL TO ORDER\n1. Contract\nCOMMUNITY DEVELOPMENT STAFF REPORT\nSend comments to planner@other.example.\n"
+  ), "");
+  assert.equal(hiddenCommentInstructions(
+    "CALL TO ORDER\nPUBLIC COMMENT\nADJOURNMENT\nFor a disability accommodation, email ada@city.example.\n"
+  ), "");
 });
