@@ -127,12 +127,25 @@ export type ScannedDocumentOcrOptions = {
   includeAgendaItemAttachments?: boolean;
 };
 
+/**
+ * Signed minutes can be scanned pages plus a signature page with real text, so
+ * the file as a whole looks readable. Typed minutes hold far more per page.
+ */
+const MIN_MINUTES_CHARACTERS_PER_PAGE = 200;
+
+function isMostlyScannedMinutes(document: PrimeGovDocument) {
+  return (
+    OCR_DOCUMENT_TYPES.has(document.type) &&
+    (document.extractedText || "").length < (document.pageCount || 0) * MIN_MINUTES_CHARACTERS_PER_PAGE
+  );
+}
+
 function needsOcr(document: PrimeGovDocument) {
   return (
-    document.isScanned &&
     !document.downloadError &&
     /\.pdf$/i.test(document.localPath || "") &&
-    !hasUsableOfficialDocumentText(document)
+    (isMostlyScannedMinutes(document) ||
+      (document.isScanned && !hasUsableOfficialDocumentText(document)))
   );
 }
 
@@ -196,6 +209,8 @@ export async function ocrScannedDocumentsForMeetings(
     }
     const result = results.get(localPath);
     if (!result) continue;
+    // Real text is more exact than OCR, so replace it only when OCR finds much more.
+    if (copies.some((document) => result.text.length < 2 * (document.extractedText || "").length)) continue;
     for (const document of copies) {
       document.extractedText = result.text;
       document.extractionCharacterCount = result.text.length;

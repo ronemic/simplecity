@@ -60,6 +60,8 @@ export type PrimeGovDocument = {
   extractedText?: string | null;
   extractionCharacterCount?: number | null;
   isScanned?: boolean;
+  /** Pages in the downloaded PDF. */
+  pageCount?: number | null;
   agendaItemNumber?: string | null;
   agendaItemTitle?: string | null;
   parentDocumentUrl?: string | null;
