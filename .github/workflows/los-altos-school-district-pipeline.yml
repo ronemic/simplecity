@@ -72,7 +72,7 @@ jobs:
           REQUESTED_MONTHS_BACK: ${{ inputs.months_back || 'automatic' }}
         run: |
           if [ "$REQUESTED_MONTHS_BACK" = "automatic" ]; then
-            if [ "$(date -u +%u)" = "1" ]; then
+            if [ "$(node scripts/scheduled-weekday.mjs)" = "1" ]; then
               months_back=3
             else
               months_back=1

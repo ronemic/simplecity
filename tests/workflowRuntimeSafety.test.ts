@@ -38,15 +38,15 @@ test("pipeline uses workload-aware paid-work ceilings and runtime deadlines", ()
 test("extended Monday lookbacks receive matching workflow headroom", () => {
   assert.match(
     nightlyWorkflow,
-    /pipeline:los-altos --[\s\S]*--max-runtime-minutes=\$\(\[ "\$\(date -u \+%u\)" = "1" \] && echo 75 \|\| echo 45\)/
+    /pipeline:los-altos --[\s\S]*--max-runtime-minutes=\$\(\[ "\$\(node scripts\/scheduled-weekday\.mjs\)" = "1" \] && echo 75 \|\| echo 45\)/
   );
   assert.match(
     nightlyWorkflow,
-    /pipeline:los-altos-hills --[\s\S]*--max-runtime-minutes=\$\(\[ "\$\(date -u \+%u\)" = "1" \] && echo 75 \|\| echo 45\)/
+    /pipeline:los-altos-hills --[\s\S]*--max-runtime-minutes=\$\(\[ "\$\(node scripts\/scheduled-weekday\.mjs\)" = "1" \] && echo 75 \|\| echo 45\)/
   );
   assert.match(
     santaBarbaraWorkflow,
-    /--max-runtime-minutes=\$\(\[ "\$\(date -u \+%u\)" = "1" \] && echo 100 \|\| echo 75\)/
+    /--max-runtime-minutes=\$\(\[ "\$\(node scripts\/scheduled-weekday\.mjs\)" = "1" \] && echo 100 \|\| echo 75\)/
   );
   assert.match(santaBarbaraWorkflow, /timeout-minutes: 120/);
 });
@@ -155,7 +155,7 @@ test("Los Altos School District has an isolated bounded daily workflow", () => {
   assert.match(losAltosSchoolDistrictWorkflow, /NEXT_PUBLIC_SANTA_CLARA_REGION_SUPABASE_URL/);
   assert.match(losAltosSchoolDistrictWorkflow, /SANTA_CLARA_REGION_SUPABASE_SERVICE_ROLE_KEY/);
   assert.match(losAltosSchoolDistrictWorkflow, /uses: \.\/\.github\/actions\/setup-playwright/);
-  assert.match(losAltosSchoolDistrictWorkflow, /date -u \+%u/);
+  assert.match(losAltosSchoolDistrictWorkflow, /node scripts\/scheduled-weekday\.mjs/);
   assert.match(losAltosSchoolDistrictWorkflow, /months_back=3/);
   assert.match(losAltosSchoolDistrictWorkflow, /months_back=1/);
   assert.doesNotMatch(losAltosSchoolDistrictWorkflow, /NEXT_PUBLIC_SANTA_BARBARA_REGION_SUPABASE_URL/);
