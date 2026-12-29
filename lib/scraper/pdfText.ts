@@ -71,6 +71,7 @@ function itemSeparator(item: {
   sameLine: boolean;
   firstItem: boolean;
   gap: number | null;
+  leftwardGap: number | null;
   height?: number;
 }) {
   if (item.firstItem) return "";
@@ -79,7 +80,10 @@ function itemSeparator(item: {
   if (/\s$/.test(item.previous) || /^\s/.test(item.current)) return "";
   // Scaled to the glyph height so the test holds at any font size, with a floor
   // for pages that report no height.
-  return item.gap > Math.max(0.5, (item.height || 10) * 0.2) ? " " : "";
+  const wordGap = Math.max(0.5, (item.height || 10) * 0.2);
+  // San Francisco and Mountain View draw their page header from right to left, so
+  // "10:00 AM" comes after "Room 250" but stands to its left.
+  return item.gap > wordGap || (item.leftwardGap ?? 0) > wordGap ? " " : "";
 }
 
 export async function extractPdfText(
@@ -102,6 +106,7 @@ export async function extractPdfText(
           });
           const chunks: string[] = [];
           let lastY: number | undefined;
+          let lastStartX: number | undefined;
           let lastEndX: number | undefined;
           let previous = "";
 
@@ -117,11 +122,15 @@ export async function extractPdfText(
               gap: typeof x === "number" && typeof lastEndX === "number"
                 ? x - lastEndX
                 : null,
+              leftwardGap: typeof x === "number" && typeof lastStartX === "number"
+                ? lastStartX - (x + (item.width || 0))
+                : null,
               height: item.height
             })}${item.str}`.slice(0, remainingCharacters);
             chunks.push(value);
             remainingCharacters -= value.length;
             lastY = y;
+            lastStartX = typeof x === "number" ? x : undefined;
             lastEndX = typeof x === "number" ? x + (item.width || 0) : undefined;
             previous = item.str;
           }

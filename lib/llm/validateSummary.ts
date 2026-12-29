@@ -1,5 +1,5 @@
 import { isSourceAvailabilityMessage } from "@/lib/scraper/documentUsability";
-import { summaryClaimIssue } from "@/lib/llm/summaryClaims";
+import { missingFirstStepIssue, summaryClaimIssue } from "@/lib/llm/summaryClaims";
 import { z } from "zod";
 import { jsonrepair } from "jsonrepair";
 import { ALL_CATEGORIES } from "@/lib/constants";
@@ -1262,9 +1262,10 @@ export function validateSimpleCitySummary(
         return null;
       }
 
-      const claimIssue = groundingSourceText && summaryClaimIssue(
-        [...substantivePoints, card.whyItMatters].join("\n"), groundingSourceText, isGroundedValue
-      );
+      const claimIssue = missingFirstStepIssue(sourceIdentity?.title || "", card.whatIsHappening.join("\n")) ||
+        (groundingSourceText && summaryClaimIssue(
+          [...substantivePoints, card.whyItMatters].join("\n"), groundingSourceText, isGroundedValue
+        ));
       if (claimIssue) {
         reportIssue({ agendaItem: card.agendaItem, reason: claimIssue,
           cardIndex: index, repairable: true, outcome: "reject" });

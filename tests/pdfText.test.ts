@@ -132,3 +132,33 @@ test("keeps existing spacing and line breaks untouched", async () => {
   // No doubled space where the item already ended with one, and the y change still breaks the line.
   assert.match(result?.text || "", /The Council approved the contract\.\nNext line here\./);
 });
+
+test("separates header pieces drawn from right to left", async () => {
+  // Real shape from San Francisco committee agendas: the room is drawn first, then
+  // the time to its left, then the date further left. Cards said "Room 25010".
+  const piece = (str: string, x: number, width: number, y = 700) => ({
+    str, transform: [1, 0, 0, 1, x, y], width, height: 10
+  });
+  const result = await extractPdfText("/tmp/sf-agenda.pdf", async (_input, options) => {
+    const page = await options!.pagerender!({
+      getTextContent: async () => ({
+        items: [
+          piece("City Hall, Legislative Chamber, Room 250", 360, 200),
+          piece("10:00 AM", 280, 45),
+          piece("Thursday, December 3, 2026", 60, 130),
+          // Pieces that touch are one word, in either direction.
+          piece("fi", 100, 10, 680),
+          piece("nal", 110, 15, 680),
+          piece("ed", 200, 10, 660),
+          piece("adopt", 175, 25, 660)
+        ]
+      }),
+      getAnnotations: async () => []
+    });
+    return { numpages: 1, numrender: 1, info: {}, metadata: null, text: page, version: "test" };
+  });
+
+  const text = result?.text || "";
+  assert.match(text, /Room 250 10:00 AM Thursday, December 3, 2026/);
+  assert.match(text, /\nfinal\nedadopt/);
+});

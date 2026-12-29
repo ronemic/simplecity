@@ -135,3 +135,17 @@ export function summaryClaimIssue(
   }
   return null;
 }
+
+/**
+ * "Initiating landmark designation" starts a process that a later vote may finish.
+ * A summary that drops the first step tells readers the final decision was made.
+ * Only the leading action of the official title counts: closed sessions discuss
+ * "litigation that has been initiated".
+ */
+const FIRST_STEP_TITLE = /^\W*(?:(?:a\s+)?(?:resolution|motion|ordinance)\s+)?initiat(?:e|ing|ion)\b/i;
+const FIRST_STEP_WORDS = /\b(?:initiat\w*|start\w*|begin\w*|began|launch\w*|first step|commenc\w*|open(?:s|ed|ing)?)\b/i;
+
+export function missingFirstStepIssue(officialTitle: string, summary: string): string | null {
+  if (!FIRST_STEP_TITLE.test(officialTitle) || FIRST_STEP_WORDS.test(summary)) return null;
+  return "The official title only initiates this process. Say that the item starts it, not that the final decision is made.";
+}
