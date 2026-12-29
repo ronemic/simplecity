@@ -201,6 +201,7 @@ export async function extractPdfTextForDocument(doc: PrimeGovDocument) {
   doc.extractedText = result.text;
   doc.extractionCharacterCount = result.characters;
   doc.isScanned = result.isScanned;
+  doc.pageCount = result.pages;
   if (result.error) doc.downloadError = doc.downloadError || result.error;
 
   return result;
