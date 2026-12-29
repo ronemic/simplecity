@@ -7,7 +7,9 @@ import {
   isMeetingCancelled,
   MAX_CHARS_FOR_LLM
 } from "@/lib/scraper/prepareLlmInput";
-import { extractMeetingWideParticipationContext } from "@/lib/scraper/agendaItemContext";
+import { extractMeetingWideParticipationContext, MAX_SHARED_PROMPT_CONTEXT_CHARS } from "@/lib/scraper/agendaItemContext";
+import { sharedAgendaSummaryInput } from "@/lib/llm/agendaItemReuse";
+import { buildAgendaItemSummaryBatches } from "@/lib/llm/groq";
 import { classifyCivicClerkFile } from "@/lib/sources/civicclerk";
 import type { PrimeGovMeeting } from "@/lib/types";
 
@@ -675,4 +677,43 @@ test("a short cancellation notice posted as the agenda cancels its own meeting o
   // A file attached to an agenda item is about that item, not this meeting.
   const attached = await build({ documents: [{ ...notice, isAgendaItemAttachment: true }] });
   assert.equal(attached.status, "Upcoming");
+});
+
+test("sends late comment rules with every request without rewriting existing cards", async () => {
+  const build = (rule: string) => buildLlmReadyMeeting({
+    externalId: "late-comment-rule",
+    section: "Upcoming Meetings",
+    title: "City Council",
+    dateText: "January 11, 2027",
+    meetingType: "City Council",
+    rowText: "City Council January 11, 2027 Agenda",
+    status: "Upcoming",
+    sourceUrl: "https://city.example/agenda.pdf",
+    hasHtmlAgenda: false,
+    hasPdf: true,
+    documents: [{
+      type: "Agenda",
+      label: "Agenda",
+      url: "https://city.example/agenda.pdf",
+      extractedText: `CITY COUNCIL AGENDA
+Join by telephone: (408) 638-0968.
+${repeatSentence("The agenda lists the current business before the council.", 8)}
+1. CALL TO ORDER
+2. Central Park playground repair contract
+Recommendation: Approve the playground repair contract.
+3. ADJOURNMENT
+${rule}
+`
+    }]
+  });
+  const withRule = await build("Send comments to: clerk@city.example until 4 p.m. the day of the meeting.");
+  const withoutRule = await build("");
+
+  const batches = buildAgendaItemSummaryBatches(withRule);
+  assert.ok(batches.length > 0);
+  for (const batch of batches) assert.match(batch.llmInputText, /clerk@city\.example until 4 p\.m\./);
+  const context = extractMeetingWideParticipationContext(withRule.llmInputText);
+  assert.ok(context.indexOf("clerk@city.example") < MAX_SHARED_PROMPT_CONTEXT_CHARS);
+  assert.match(context, /638-0968/);
+  assert.equal(sharedAgendaSummaryInput(withRule), sharedAgendaSummaryInput(withoutRule));
 });

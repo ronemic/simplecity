@@ -30,6 +30,13 @@ export const MEETING_WIDE_CONTEXT_HEADING =
 export const STRUCTURED_AGENDA_ITEMS_HEADING =
   "Current meeting agenda items (use each block only for its named item):";
 export const MAX_MEETING_WIDE_CONTEXT_CHARS = 8000;
+/** How much of the shared context goes with each summary request. */
+export const MAX_SHARED_PROMPT_CONTEXT_CHARS = 3500;
+export const COMMENT_INSTRUCTIONS_LABEL = "How to comment, as printed in this agenda:";
+const MAX_COMMENT_INSTRUCTIONS_CHARS = 900;
+/** Several cities print the comment rules after the adjournment line. */
+const COMMENT_INSTRUCTIONS_AFTER_ADJOURNMENT_CHARS = 5000;
+const COMMENT_WITH_EMAIL = /\bcomments?\b(?:(?!accommodation|disabilit|interpret)[\s\S]){0,260}?[\w.+-]+@[\w-]+(?:\.[\w-]+)+/i;
 /**
  * How far ahead of the last accepted whole-number item a new whole number may
  * jump and still be treated as a real agenda item. Sized to tolerate a few
@@ -60,7 +67,49 @@ export function extractMeetingWideParticipationContext(text: string) {
   return participationText.slice(0, MAX_MEETING_WIDE_CONTEXT_CHARS).trim();
 }
 
-function currentMeetingBoundary(text: string) {
+/**
+ * The agenda's own rule for sending comments, when the shared context would not
+ * show it. San Mateo and Mountain View print it after the last item, and Santa
+ * Clara County prints it below a long notice that starts with a phone number.
+ * Without it, summaries named that phone number or invented a "Zoom chat".
+ */
+export function hiddenCommentInstructions(text: string) {
+  const { staffReport, packetAttachment, adjournment } = currentMeetingBoundaries(text);
+  const end = Math.min(
+    ...[
+      staffReport,
+      packetAttachment,
+      adjournment > 0 ? adjournment + COMMENT_INSTRUCTIONS_AFTER_ADJOURNMENT_CHARS : -1
+    ].filter((index) => index > 0),
+    text.length
+  );
+  const agenda = text.slice(0, end);
+  const match = COMMENT_WITH_EMAIL.exec(agenda);
+  if (!match) return "";
+
+  const email = match[0].slice(match[0].search(/\S+$/)).toLowerCase();
+  const shown = extractMeetingWideParticipationContext(
+    `${MEETING_WIDE_CONTEXT_HEADING}\n\n${currentMeetingSourceText(text)}\n\n${STRUCTURED_AGENDA_ITEMS_HEADING}`
+  ).slice(0, MAX_SHARED_PROMPT_CONTEXT_CHARS);
+  if (shown.toLowerCase().includes(email)) return "";
+
+  // Start at the beginning of the line, so the sentence keeps its subject.
+  const start = Math.max(agenda.lastIndexOf("\n", match.index) + 1, match.index - 200);
+  const passage = cleanText(agenda.slice(start, start + MAX_COMMENT_INSTRUCTIONS_CHARS * 2));
+  if (passage.length <= MAX_COMMENT_INSTRUCTIONS_CHARS) return passage;
+  const cut = passage.slice(0, MAX_COMMENT_INSTRUCTIONS_CHARS);
+  const lastSentence = cut.lastIndexOf(". ");
+  return lastSentence > MAX_COMMENT_INSTRUCTIONS_CHARS / 2 ? cut.slice(0, lastSentence + 1) : cut;
+}
+
+/** The shared context without the line added from `hiddenCommentInstructions`. */
+export function withoutCommentInstructions(context: string) {
+  return context.startsWith(COMMENT_INSTRUCTIONS_LABEL)
+    ? context.replace(/^.*\n?/, "").trim()
+    : context;
+}
+
+function currentMeetingBoundaries(text: string) {
   const staffReport = text.search(
     /\b(?:(?:COMMISSION|COMMITTEE|COUNCIL|BOARD) REPORTS?\s+\d+(?:\.\d+)?[\s\S]{0,200}?)?[A-Z][A-Z &()/.-]{2,120}\s+STAFF REPORT\b/
   );
@@ -70,7 +119,11 @@ function currentMeetingBoundary(text: string) {
   const adjournment = text.search(
     /(?:^|\n)\s*(?:(?:[A-Z]|\d{1,2})\s*[.):-]\s*)?A\s?DJOURNMENT\b/im
   );
-  const boundary = [staffReport, packetAttachment, adjournment]
+  return { staffReport, packetAttachment, adjournment };
+}
+
+function currentMeetingBoundary(text: string) {
+  const boundary = Object.values(currentMeetingBoundaries(text))
     .filter((index) => index > 0)
     .sort((a, b) => a - b)[0];
   return boundary || text.length;

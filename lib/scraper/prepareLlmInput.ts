@@ -7,6 +7,8 @@ import {
   currentMeetingSourceText,
   extractAgendaItemsFromText,
   formatAgendaItemContexts,
+  COMMENT_INSTRUCTIONS_LABEL,
+  hiddenCommentInstructions,
   MAX_MEETING_WIDE_CONTEXT_CHARS,
   MEETING_WIDE_CONTEXT_HEADING,
   mergeAgendaItems
@@ -617,6 +619,8 @@ export async function buildLlmReadyMeeting(meeting: PrimeGovMeeting): Promise<Ll
     ? []
     : mergeAgendaItems(meeting.items || [], extractedItems);
 
+  // Read before attachments are added: their comment rules are not this meeting's.
+  const commentInstructions = effectiveCancelled ? "" : hiddenCommentInstructions(selectedText);
   const attachmentContext = effectiveCancelled
     ? { text: selectedText, included: 0 }
     : await appendAgendaItemAttachmentContext(meeting, selectedText);
@@ -634,8 +638,9 @@ export async function buildLlmReadyMeeting(meeting: PrimeGovMeeting): Promise<Ll
     );
     const meetingWideContext = [
       MEETING_WIDE_CONTEXT_HEADING,
+      commentInstructions && `${COMMENT_INSTRUCTIONS_LABEL} ${commentInstructions}`,
       currentSourceContext
-    ].join("\n\n");
+    ].filter(Boolean).join("\n\n");
     const structuredItemBudget = Math.max(
       0,
       MAX_CHARS_FOR_LLM - meetingWideContext.length - 2

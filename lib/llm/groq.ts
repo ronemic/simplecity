@@ -3,6 +3,7 @@ import { canSummarizeAgendaItem } from "@/lib/llm/agendaItemCoverage";
 import {
   extractMeetingWideParticipationContext,
   formatAgendaItemContexts,
+  MAX_SHARED_PROMPT_CONTEXT_CHARS,
   MEETING_WIDE_CONTEXT_HEADING
 } from "@/lib/scraper/agendaItemContext";
 import { areLikelySameAgendaItem } from "@/lib/utils/agendaItemIdentity";
@@ -95,7 +96,7 @@ export function buildAgendaItemSummaryBatches(meeting: LlmReadyMeeting): LlmRead
 
   // Keep shared attendance/comment instructions in every batch, but do not let
   // them crowd out the actual agenda-item evidence or recreate a large request.
-  const meetingWideContext = extractMeetingWideParticipationContext(meeting.llmInputText).slice(0, 3500);
+  const meetingWideContext = extractMeetingWideParticipationContext(meeting.llmInputText).slice(0, MAX_SHARED_PROMPT_CONTEXT_CHARS);
   const batchIntroduction =
     "Generate cards only for the official items in this batch. Do not create cards for neighboring or omitted items. Write exactly one card per item block. Do not write grouped or meeting-wide cards.";
   const sharedContextBlock = meetingWideContext

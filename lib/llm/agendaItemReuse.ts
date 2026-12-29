@@ -1,6 +1,11 @@
 import { createHash } from "node:crypto";
 import type { AgendaItem, LlmReadyMeeting } from "@/lib/types";
-import { extractMeetingWideParticipationContext, formatAgendaItemContexts } from "@/lib/scraper/agendaItemContext";
+import {
+  extractMeetingWideParticipationContext,
+  formatAgendaItemContexts,
+  MAX_SHARED_PROMPT_CONTEXT_CHARS,
+  withoutCommentInstructions
+} from "@/lib/scraper/agendaItemContext";
 import { buildSimpleCityUserPrompt, SIMPLECITY_SYSTEM_PROMPT } from "@/lib/llm/prompts";
 import { agendaItemsRequiringCards, canSummarizeAgendaItem } from "@/lib/llm/agendaItemCoverage";
 import { SUMMARY_VALIDATOR_VERSION } from "@/lib/llm/validateSummary";
@@ -73,13 +78,17 @@ export function nextFallbackAttempts(
 
 // Include substantive shared input, not download diagnostics or batch numbering.
 // Outcomes have their own reconciliation; merely moving from Upcoming to Past
-// must not invalidate every agenda explanation.
+// must not invalidate every agenda explanation. The added comment rule is left
+// out too: it cannot change an explanation, and including it would have rewritten
+// every recent card in the cities that print it late.
 export function sharedAgendaSummaryInput(meeting: LlmReadyMeeting) {
   return buildSimpleCityUserPrompt({
     ...meeting,
     status: "Upcoming",
     extractionNotes: [],
-    llmInputText: extractMeetingWideParticipationContext(meeting.llmInputText).slice(0, 3500)
+    llmInputText: withoutCommentInstructions(
+      extractMeetingWideParticipationContext(meeting.llmInputText)
+    ).slice(0, MAX_SHARED_PROMPT_CONTEXT_CHARS)
   });
 }
 
