@@ -57,4 +57,4 @@ jobs:
         continue-on-error: true
 
       - name: Run Santa Barbara County pipeline
-        run: npm run pipeline:santa-barbara-county -- --months-back=$([ "$(date -u +%u)" = "1" ] && echo 3 || echo 1) --max-runtime-minutes=$([ "$(date -u +%u)" = "1" ] && echo 100 || echo 75) --require-results-coverage
+        run: npm run pipeline:santa-barbara-county -- --months-back=$([ "$(node scripts/scheduled-weekday.mjs)" = "1" ] && echo 3 || echo 1) --max-runtime-minutes=$([ "$(node scripts/scheduled-weekday.mjs)" = "1" ] && echo 100 || echo 75) --require-results-coverage

@@ -124,7 +124,7 @@ jobs:
         continue-on-error: true
 
       - name: Run San Mateo pipeline
-        run: npm run pipeline:san-mateo-city -- --months-back=$([ "$(date -u +%u)" = "1" ] && echo 3 || echo 1) --max-runtime-minutes=45 --require-results-coverage
+        run: npm run pipeline:san-mateo-city -- --months-back=$([ "$(node scripts/scheduled-weekday.mjs)" = "1" ] && echo 3 || echo 1) --max-runtime-minutes=45 --require-results-coverage
 
   san-mateo-county:
     name: San Mateo County scraper
@@ -164,7 +164,7 @@ jobs:
         continue-on-error: true
 
       - name: Run San Mateo County pipeline
-        run: npm run pipeline:san-mateo-county -- --months-back=$([ "$(date -u +%u)" = "1" ] && echo 3 || echo 1) --max-runtime-minutes=75 --require-results-coverage
+        run: npm run pipeline:san-mateo-county -- --months-back=$([ "$(node scripts/scheduled-weekday.mjs)" = "1" ] && echo 3 || echo 1) --max-runtime-minutes=75 --require-results-coverage
 
   foster-city:
     name: Foster City scraper
@@ -204,7 +204,7 @@ jobs:
         continue-on-error: true
 
       - name: Run Foster City pipeline
-        run: xvfb-run -a npm run pipeline:foster-city -- --headful --months-back=$([ "$(date -u +%u)" = "1" ] && echo 3 || echo 1) --max-runtime-minutes=45 --require-results-coverage
+        run: xvfb-run -a npm run pipeline:foster-city -- --headful --months-back=$([ "$(node scripts/scheduled-weekday.mjs)" = "1" ] && echo 3 || echo 1) --max-runtime-minutes=45 --require-results-coverage
 
   santa-clara-county:
     name: Santa Clara County scraper
@@ -244,7 +244,7 @@ jobs:
         continue-on-error: true
 
       - name: Run Santa Clara County pipeline
-        run: npm run pipeline:santa-clara-county -- --months-back=$([ "$(date -u +%u)" = "1" ] && echo 3 || echo 1) --max-runtime-minutes=100 --require-results-coverage
+        run: npm run pipeline:santa-clara-county -- --months-back=$([ "$(node scripts/scheduled-weekday.mjs)" = "1" ] && echo 3 || echo 1) --max-runtime-minutes=100 --require-results-coverage
 
   mountain-view:
     name: Mountain View scraper
@@ -284,7 +284,7 @@ jobs:
         continue-on-error: true
 
       - name: Run Mountain View pipeline
-        run: npm run pipeline:mountain-view -- --months-back=$([ "$(date -u +%u)" = "1" ] && echo 3 || echo 1) --max-runtime-minutes=45 --require-results-coverage
+        run: npm run pipeline:mountain-view -- --months-back=$([ "$(node scripts/scheduled-weekday.mjs)" = "1" ] && echo 3 || echo 1) --max-runtime-minutes=45 --require-results-coverage
 
   san-francisco:
     name: San Francisco scraper
@@ -324,7 +324,7 @@ jobs:
         continue-on-error: true
 
       - name: Run San Francisco pipeline
-        run: npm run pipeline:san-francisco -- --months-back=$([ "$(date -u +%u)" = "1" ] && echo 3 || echo 1) --max-runtime-minutes=75 --require-results-coverage
+        run: npm run pipeline:san-francisco -- --months-back=$([ "$(node scripts/scheduled-weekday.mjs)" = "1" ] && echo 3 || echo 1) --max-runtime-minutes=75 --require-results-coverage
 
   los-altos:
     name: Los Altos scraper
@@ -364,7 +364,7 @@ jobs:
         continue-on-error: true
 
       - name: Run Los Altos pipeline
-        run: npm run pipeline:los-altos -- --months-back=$([ "$(date -u +%u)" = "1" ] && echo 3 || echo 1) --max-runtime-minutes=$([ "$(date -u +%u)" = "1" ] && echo 75 || echo 45) --require-results-coverage
+        run: npm run pipeline:los-altos -- --months-back=$([ "$(node scripts/scheduled-weekday.mjs)" = "1" ] && echo 3 || echo 1) --max-runtime-minutes=$([ "$(node scripts/scheduled-weekday.mjs)" = "1" ] && echo 75 || echo 45) --require-results-coverage
 
   redwood-city:
     name: Redwood City scraper
@@ -406,7 +406,7 @@ jobs:
       - name: Run Redwood City pipeline
         env:
           SIMPLECITY_LLM_REQUEST_TIMEOUT_MS: 180000
-        run: npm run pipeline:redwood-city -- --months-back=$([ "$(date -u +%u)" = "1" ] && echo 3 || echo 1) --max-runtime-minutes=75 --require-results-coverage
+        run: npm run pipeline:redwood-city -- --months-back=$([ "$(node scripts/scheduled-weekday.mjs)" = "1" ] && echo 3 || echo 1) --max-runtime-minutes=75 --require-results-coverage
 
   los-altos-hills:
     name: Los Altos Hills scraper
@@ -446,7 +446,7 @@ jobs:
         continue-on-error: true
 
       - name: Run Los Altos Hills pipeline
-        run: npm run pipeline:los-altos-hills -- --months-back=$([ "$(date -u +%u)" = "1" ] && echo 3 || echo 1) --max-runtime-minutes=$([ "$(date -u +%u)" = "1" ] && echo 75 || echo 45) --require-results-coverage
+        run: npm run pipeline:los-altos-hills -- --months-back=$([ "$(node scripts/scheduled-weekday.mjs)" = "1" ] && echo 3 || echo 1) --max-runtime-minutes=$([ "$(node scripts/scheduled-weekday.mjs)" = "1" ] && echo 75 || echo 45) --require-results-coverage
 
   east-palo-alto:
     name: East Palo Alto scraper
@@ -486,4 +486,4 @@ jobs:
         continue-on-error: true
 
       - name: Run East Palo Alto pipeline
-        run: npm run pipeline:east-palo-alto -- --months-back=$([ "$(date -u +%u)" = "1" ] && echo 3 || echo 1) --max-runtime-minutes=45 --require-results-coverage
+        run: npm run pipeline:east-palo-alto -- --months-back=$([ "$(node scripts/scheduled-weekday.mjs)" = "1" ] && echo 3 || echo 1) --max-runtime-minutes=45 --require-results-coverage
