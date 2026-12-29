@@ -85,7 +85,7 @@ function eventBody(event: SfgovEvent) {
 }
 
 export function parseSfgovPageProps(html: string): Record<string, unknown> {
-  const json = html.match(/<script id="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/)?.[1];
+  const json = html.match(/<script\b(?=[^>]*\s+id\s*=\s*["']__NEXT_DATA__["'])[^>]*>([\s\S]*?)<\/script\s*>/i)?.[1];
   const props = json ? JSON.parse(json)?.props?.pageProps : null;
   if (!props || typeof props !== "object") throw new Error("sf.gov page did not contain its meeting data.");
   return props;

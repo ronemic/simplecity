@@ -64,6 +64,8 @@ test("compact dates without a year show the written day in every machine time zo
     for (const zone of ["UTC", "America/Los_Angeles", "Asia/Tokyo"]) {
       process.env.TZ = zone;
       assert.equal(formatCompactDisplayDate("May 12", null, "en"), "May 12", zone);
+      assert.equal(formatCompactDisplayDate("may 12", null, "en"), "May 12", zone);
+      assert.equal(formatCompactDisplayDate("MAY 12", null, "en"), "May 12", zone);
       assert.equal(formatCompactDisplayDate("Noon on Monday, May 11", null, "en"), "May 11", zone);
       assert.equal(formatCompactDisplayDate("antes del 5 de diciembre", null, "es"), "5 dic", zone);
     }

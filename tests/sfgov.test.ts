@@ -798,3 +798,17 @@ test("a saved meeting gains a recessed session's minutes once, apart from its ow
   assert.deepEqual(foldRecessedSessions([recessedSession()], [], stored, again), []);
   assert.deepEqual(again, []);
 });
+
+
+test("embedded meeting data accepts normal HTML attribute ordering and quoting", () => {
+  const props = { events: [{ id: 12 }], total: 1 };
+  const json = JSON.stringify({ props: { pageProps: props } });
+  for (const attributes of [
+    'type="application/json" id="__NEXT_DATA__"',
+    "type='application/json' id='__NEXT_DATA__'",
+    'nonce="example" id = "__NEXT_DATA__" type="application/json"'
+  ]) {
+    assert.deepEqual(parseSfgovPageProps(`<script ${attributes}>${json}</script>`), props);
+  }
+  assert.throws(() => parseSfgovPageProps(`<script data-id="__NEXT_DATA__">${json}</script>`));
+});
