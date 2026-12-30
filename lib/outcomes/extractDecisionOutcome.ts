@@ -1150,8 +1150,9 @@ function numberedMinuteBlock(
 ) {
   const lines = text.split("\n");
   const requestedNumber = normalizedIdentifier(agendaNumber);
+  // "5.4.5.4, Length of Term of Contracts" is a wrapped policy number, not item 5.4.
   const itemLinePattern =
-    /^\s*(?:agenda\s+)?(?:item\s+)?([A-Z]?\d{1,2}(?:\.\d{1,3})?)\s*(?:[.)]|:\s+(?!\d)|-\s+(?!\d)|\s+)\s*\S/i;
+    /^(?!\s*\d+(?:\.\d+){2})\s*(?:agenda\s+)?(?:item\s+)?([A-Z]?\d{1,2}(?:\.\d{1,3})?)\s*(?:[.)]|:\s+(?!\d)|-\s+(?!\d)|\s+)\s*\S/i;
   const sectionLinePattern = /^\s*[A-Z]\s*[.)-]\s+[A-Z][\s\S]{1,120}$/;
   // San Mateo heads agenda sections with a bare uppercase line. Without this
   // stop, a presentation listed just before "CONSENT CALENDAR" took the
