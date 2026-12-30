@@ -2,7 +2,7 @@
 
 MVLA is a separate school district (`mvla-school-district`) in the Santa Clara
 regional database. It uses the school topic taxonomy, including in filters,
-map requests, prompts, topic validation, subscriptions, and the admin editor.
+map requests, prompts, topic validation, and subscriptions.
 
 ## Official sources
 

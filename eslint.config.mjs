@@ -6,6 +6,8 @@ const eslintConfig = [
   ...nextTypescript,
   {
     ignores: [
+      // Claude Code keeps extra checkouts of this repo in .claude/worktrees.
+      ".claude/**",
       ".next/**",
       "coverage/**",
       "dist/**",
