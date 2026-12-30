@@ -1,3 +1,4 @@
+import { PRODUCTION_APP_URL } from "@/lib/appUrl";
 import type { JurisdictionConfig } from "@/lib/config/jurisdictions";
 import type {
   DecisionLocationMethod,
@@ -400,7 +401,9 @@ export async function geocodeDecisionAddress(
 
   try {
     const response = await (options.fetchImpl || fetch)(url, {
-      headers: { Accept: "application/json" },
+      // The map and this lookup share one MapTiler key, restricted to the site's
+      // origin. Server requests carry no Origin unless set, and are then refused.
+      headers: { Accept: "application/json", Origin: PRODUCTION_APP_URL },
       signal: AbortSignal.timeout(10_000)
     });
     if (!response.ok) return emptyLocation("geocode_failed");

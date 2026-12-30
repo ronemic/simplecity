@@ -54,6 +54,21 @@ test("accepts a matching geocoder result inside the jurisdiction region", async 
   assert.equal(result?.location_longitude, -122.08);
 });
 
+test("identifies geocoding requests with the site's origin", async () => {
+  // The MapTiler key only accepts requests from simplecity.app.
+  const candidate = extractStreetAddressCandidate("Project at 123 Castro Street.");
+  let origin: string | null = null;
+  await geocodeDecisionAddress(candidate!, jurisdiction, {
+    apiKey: "test-key",
+    fetchImpl: async (_input, init) => {
+      origin = new Headers(init?.headers).get("origin");
+      return new Response(JSON.stringify({ features: [] }));
+    }
+  });
+
+  assert.equal(origin, "https://simplecity.app");
+});
+
 test("rejects a geocoder result outside the jurisdiction region", async () => {
   const candidate = extractStreetAddressCandidate("Project at 123 Castro Street.");
   assert.ok(candidate);
