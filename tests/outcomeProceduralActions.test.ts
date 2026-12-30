@@ -198,4 +198,12 @@ test("a tabled item is reported as tabled, not as continued to a later meeting",
     validateDecisionOutcomeExplanation(input, { canonicalHeadline: "Tabled", summary })?.summary,
     summary
   );
+  // Published for a San Francisco landmark ordinance that the committee had ended.
+  assert.equal(
+    validateDecisionOutcomeExplanation(input, {
+      canonicalHeadline: "Tabled",
+      summary: "The committee tabled the ordinance to designate the Inverness Garage as a landmark, postponing further action. This is not a final decision."
+    }),
+    null
+  );
 });
