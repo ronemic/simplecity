@@ -376,6 +376,41 @@ East Palo Alto City Council September 1, 2026 Agenda
   assert.equal(items.find((item) => item.agendaNumber === "3.10")?.title, "City Council Meeting Minutes");
   assert.ok(!items.some((item) => /^Finding|^Ratifying/.test(String(item.title))));
   assert.ok(numbers.includes("6.1"));
+  const recommendation = items.find((item) => item.agendaNumber === "3.9")?.action || "";
+  assert.match(recommendation, /1\. Finding[\s\S]*2\. Authorizing[\s\S]*4\. Ratifying[\s\S]*5\. Finding/);
+});
+
+test("a numbered step that cites another item keeps the words before the number", () => {
+  // East Palo Alto, January 5, 2027. The step was dropped up to "4.1", so the
+  // summary said the council would make the appointment it was asked to rescind.
+  const items = extractAgendaItemsFromText(meeting, `
+1. CALL TO ORDER AND ROLL CALL
+2. APPROVAL OF THE AGENDA
+3. APPROVAL OF CONSENT CALENDAR
+4. CLOSED SESSION
+5. PUBLIC COMMENT
+6. SPECIAL PRESENTATIONS
+7. INFORMATIONAL REPORTS
+8. PUBLIC HEARINGS
+9. POLICY AND ACTION
+9.1 Response to December 9, 2026 Demand to Cure or Correct
+Recommendation:
+1. By motion, rescind the City Council's December 1, 2026 action under
+Item 4.1 (Commission Appointments) appointing the alternate member of
+the Planning Commission (Seat No. 8).
+2. Receive the City Clerk's report that a special vacancy notice was posted.
+9.2 Statewide Park Program Grant Application
+Recommendation:
+Adopt a resolution:
+1. Authorizing the City Manager to apply for a Statewide Park Program grant of up to
+$8.5 Million for Martin Luther King Junior Park Expansion Phase 1; and
+2. Finding that the action is not a project under CEQA.
+10. ADJOURNMENT
+`);
+  const action = (number: string) => items.find((item) => item.agendaNumber === number)?.action || "";
+  assert.match(action("9.1"), /By motion, rescind the City Council's December 1, 2026 action under\s+(?:Item )?4\.1/);
+  assert.match(action("9.1"), /2\. Receive the City Clerk's report/);
+  assert.match(action("9.2"), /apply for a Statewide Park Program grant of up to \$8\.5 Million/);
 });
 
 test("numbering that restarts under a lettered section still yields items", () => {

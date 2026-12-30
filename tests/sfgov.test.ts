@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { withCorrectionLog } from "./support/correctionLog";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getJurisdictionBySlug } from "@/lib/config/jurisdictions";
 import {
@@ -637,7 +638,7 @@ test("a Legistar item never takes another item's result from sf.gov minutes", as
 
   // Cards without a recorded action are not reported as missing results.
   const report = await reconcileDecisionOutcomesForMeeting(
-    fakeSupabase({ summary_cards: cards }), "m7", meeting, jurisdiction, { persist: false }
+    withCorrectionLog(fakeSupabase({ summary_cards: cards })), "m7", meeting, jurisdiction, { persist: false }
   );
   assert.deepEqual([report.outcomesFound, report.resultCardsFound, report.complete], [1, 1, true]);
 });

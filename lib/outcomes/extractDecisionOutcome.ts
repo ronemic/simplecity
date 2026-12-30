@@ -16,6 +16,7 @@ import {
 } from "@/lib/utils/agendaItemIdentity";
 import { civicCalendarDay, parseMeetingDate } from "@/lib/utils/date";
 import { KNOWN_JURISDICTION_SLUGS } from "@/lib/config/jurisdictions";
+import { redwoodCityMinutesResult } from "@/lib/outcomes/redwoodCityMinutes";
 import { resultsComeOnlyFromOwnItem, uniqueSourceItemIds } from "@/lib/utils/sourceItemIdentity";
 import { parseMinutesOutline, type MinutesOutlineEntry } from "@/lib/outcomes/minutesOutline";
 import { minutesRecordedDay } from "@/lib/outcomes/minutesRecordedDay";
@@ -601,6 +602,24 @@ function officialResultsRecordNoDecision(text: string) {
   );
 }
 
+/**
+ * The decision on an item's own "28 RESULT: APPROVED [4 TO 0] MOVER: ..." line.
+ * The recommendation printed above it is what was asked, and it can hold any
+ * outcome word: "Approve Sixth Amendment to Agreement" is not an item approved
+ * with amendments. An item with several votes that ended differently has no
+ * single result here.
+ */
+function officialResultLineText(text: string) {
+  const lines = Array.from(text.matchAll(OFFICIAL_RESULT_LINE_PATTERN));
+  // Every "RESULT:" must be a numbered line, or a vote would go unseen.
+  if (lines.length === 0 || lines.length !== (text.match(/\bRESULT\s*:/g) || []).length) return null;
+  const decisions = new Set(lines.map((line) => line[1].match(/^[A-Z][A-Z ]*[A-Z](?:\s*\[[^\]\n]*\])?/)?.[0]));
+  const decision = decisions.size === 1 ? [...decisions][0] : null;
+  if (!decision || !OUTCOME_TERM_PATTERN.test(decision)) return null;
+  const start = lines[0].index + lines[0][0].length - lines[0][1].length;
+  return text.slice(start).split(/\n\s*\n/)[0];
+}
+
 export function extractResultText(value: string) {
   const text = normalizeSourceText(value)
     .replace(MINUTES_PAGE_HEADER_PATTERN, "")
@@ -608,6 +627,7 @@ export function extractResultText(value: string) {
   if (!text || !OUTCOME_TERM_PATTERN.test(text)) return null;
 
   const candidate =
+    officialResultLineText(text) ||
     text.match(RESULT_MARKER_PATTERN)?.[0] ||
     text.match(STANDALONE_NO_ACTION_PATTERN)?.[1] ||
     text.match(DIRECTION_RESULT_PATTERN)?.[0] ||
@@ -1220,12 +1240,43 @@ function comparableAgendaNumber(value?: string | null) {
   return String(value || "").toLowerCase().replace(/[^a-z0-9]/g, "") || null;
 }
 
+function redwoodCityResultForCard(
+  card: Pick<SummaryCardRow, "source_item_id">,
+  meeting: LlmReadyMeeting
+) {
+  const sourceItemId = String(card.source_item_id || "").trim();
+  if (!sourceItemId || !uniqueSourceItemIds(meeting.items || []).has(sourceItemId)) return null;
+  const own = (meeting.items || []).find((item) => item.externalId === sourceItemId)!;
+  for (const document of minutesDocuments(meeting)) {
+    const recorded = redwoodCityMinutesResult(own, document.extractedText || "");
+    if (!recorded) continue;
+    const item: AgendaItem = {
+      ...own,
+      agendaNumber: recorded.number,
+      action: null,
+      result: recorded.result,
+      sourceUrl: document.url,
+      rowText: cleanText(recorded.block).slice(0, 12000)
+    };
+    return {
+      item,
+      document,
+      match: { item, method: "source_item_id" as const, score: 1, runnerUpScore: null }
+    };
+  }
+  return null;
+}
+
 function minutesResultForCard(
   card: Pick<SummaryCardRow, "source_item_id" | "agenda_item" | "source_url">,
   meeting: LlmReadyMeeting
 ) {
   const title = String(card.agenda_item || "").trim();
   if (!title) return null;
+  if (meeting.jurisdictionSlug === "redwood-city") {
+    const recorded = redwoodCityResultForCard(card, meeting);
+    if (recorded) return recorded;
+  }
   const inventory = extractMeetingOutcomeItems(meeting);
   const sourceItemId = String(card.source_item_id || "").trim();
   if (sourceItemId && uniqueSourceItemIds(inventory.items).has(sourceItemId)) {

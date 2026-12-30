@@ -11,6 +11,12 @@ import {
   generateDecisionOutcomeExplanations,
   hasDecisionOutcomeExplanationProvider
 } from "@/lib/outcomes/generateDecisionOutcomeExplanations";
+import {
+  ACCURACY_CORRECTION_SUPERSEDED,
+  loadActiveCorrections,
+  supersededFields
+} from "@/lib/db/accuracyCorrections";
+import { writeAuditLog } from "@/lib/db/upsertMeetings";
 import { translateAndUpsertDecisionOutcomes } from "@/lib/db/upsertDecisionOutcomeTranslations";
 import { syncCardStatusesWithOutcomes } from "@/lib/db/cardStatusSync";
 import { hasTranslationProvider } from "@/lib/llm/translate";
@@ -326,6 +332,59 @@ export function canReuseDecisionOutcomeExplanation(
   );
 }
 
+const RESULT_COPY_COLUMNS = ["kind", "headline", "summary", "vote", "decided_at", "next_step"] as const;
+
+type StoredResult = {
+  id: string;
+  summary_card_id: string;
+  source_text: string | null;
+} & Record<(typeof RESULT_COPY_COLUMNS)[number], string | null>;
+
+const resultTextKey = (text: unknown) => String(text || "").replace(/\s+/g, " ").trim().toLowerCase();
+
+/**
+ * Keeps a corrected result as it is while the official text it was read from is
+ * the same. Reading that text again only repeats the mistake that was corrected.
+ * Returns the rows to save, and the corrections that changed text has replaced.
+ */
+async function keepCorrectedResults<T extends Record<string, unknown> & { summary_card_id: string }>(
+  supabase: SupabaseClient,
+  rows: T[]
+) {
+  const superseded: Array<{ id: string; before: unknown; after: unknown }> = [];
+  if (rows.length === 0) return { rows, superseded };
+  const { data, error } = await supabase
+    .from("decision_outcomes")
+    .select(["id", "summary_card_id", "source_text", ...RESULT_COPY_COLUMNS].join(","))
+    .in("summary_card_id", rows.map((row) => row.summary_card_id));
+  if (isMissingOutcomeTable(error)) return { rows, superseded };
+  if (error) throw new Error(`Failed to read stored results: ${error.message}`);
+  const stored = (data || []) as unknown as StoredResult[];
+  const corrections = await loadActiveCorrections(
+    supabase,
+    "decision_outcomes",
+    stored.map((result) => result.id)
+  );
+  const storedByCardId = new Map(stored.map((result) => [result.summary_card_id, result]));
+  return {
+    superseded,
+    rows: rows.map((row) => {
+      const result = storedByCardId.get(row.summary_card_id);
+      const fields = result && corrections.get(result.id);
+      if (!result || !fields) return row;
+      if (result.source_text && resultTextKey(result.source_text) === resultTextKey(row.source_text)) {
+        return {
+          ...row,
+          ...Object.fromEntries(RESULT_COPY_COLUMNS.map((column) => [column, result[column]]))
+        };
+      }
+      const change = supersededFields(fields, result, row);
+      if (change) superseded.push({ id: result.id, ...change });
+      return row;
+    })
+  };
+}
+
 export async function reconcileDecisionOutcomesForMeeting(
   supabase: SupabaseClient,
   meetingId: string,
@@ -556,7 +615,7 @@ export async function reconcileDecisionOutcomesForMeeting(
       );
     }
   }
-  const rows = resolved.selected.map((proposal) => {
+  const generatedRows = resolved.selected.map((proposal) => {
     const explanation = explanations.get(proposal.cardId);
     return {
       ...proposal.row,
@@ -570,6 +629,7 @@ export async function reconcileDecisionOutcomesForMeeting(
       next_step: explanation?.nextStep ?? proposal.row.next_step
     };
   });
+  const { rows, superseded } = await keepCorrectedResults(supabase, generatedRows);
   options.onRows?.(rows);
   const matchedItemKeys = new Set(
     resolved.selected.map((proposal) => proposal.matchedItemKey)
@@ -613,6 +673,19 @@ export async function reconcileDecisionOutcomesForMeeting(
       ...report,
       outcomesUpserted: 0
     };
+  }
+
+  for (const change of superseded) {
+    await writeAuditLog(supabase, {
+      adminEmail: "system:pipeline",
+      action: ACCURACY_CORRECTION_SUPERSEDED,
+      entityType: "decision_outcomes",
+      entityId: change.id,
+      jurisdictionSlug: jurisdiction?.slug || meeting.jurisdictionSlug,
+      before: change.before,
+      after: change.after
+    });
+    options.log?.(`Changed official text replaced a corrected result (${change.id}); it needs checking again.`);
   }
 
   const { data, error } = await upsertDecisionOutcomeRows(supabase, rows);

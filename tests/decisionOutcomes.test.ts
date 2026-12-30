@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import test from "node:test";
+import { withCorrectionLog } from "./support/correctionLog";
 import type { AgendaItem, LlmReadyMeeting, SummaryCardRow } from "@/lib/types";
 import {
   classifyDecisionOutcome,
@@ -264,7 +265,7 @@ test("upcoming Planning Commission marked agendas do not trigger the result-card
   });
 
   const report = await reconcileDecisionOutcomesForMeeting(
-    supabase as never,
+    withCorrectionLog(supabase) as never,
     planningMeeting.id,
     planningMeeting,
     undefined,
@@ -275,7 +276,7 @@ test("upcoming Planning Commission marked agendas do not trigger the result-card
   assert.equal(report.complete, true);
 
   const afterMeeting = await reconcileDecisionOutcomesForMeeting(
-    supabase as never,
+    withCorrectionLog(supabase) as never,
     planningMeeting.id,
     { ...planningMeeting, status: "Past" },
     undefined,
@@ -827,7 +828,7 @@ test("reconciliation withholds both cards when they resolve to the same official
   };
 
   const result = await reconcileDecisionOutcomesForMeeting(
-    supabase as never,
+    withCorrectionLog(supabase) as never,
     "meeting-1",
     meeting("san-francisco", {
       items: [agendaItem({ sourceUrl: card.source_url || "" })]
@@ -878,7 +879,7 @@ test("unpublished cards cannot make a published result assignment ambiguous", as
   };
 
   const result = await reconcileDecisionOutcomesForMeeting(
-    supabase as never,
+    withCorrectionLog(supabase) as never,
     "meeting-1",
     meeting("san-francisco", {
       items: [agendaItem({ sourceUrl: card.source_url || "" })]
@@ -1379,7 +1380,7 @@ test("reconciles all ten May 12 outcomes to their existing agenda cards", async 
   };
 
   const result = await reconcileDecisionOutcomesForMeeting(
-    supabase as never,
+    withCorrectionLog(supabase) as never,
     meetingRecord.id,
     meetingRecord
   );
@@ -2408,7 +2409,7 @@ test("a run that cannot call the LLM keeps cached explanations for unchanged res
         };
       }
     };
-    await reconcileDecisionOutcomesForMeeting(supabase as never, meetingRecord.id, meetingRecord, null, {
+    await reconcileDecisionOutcomesForMeeting(withCorrectionLog(supabase) as never, meetingRecord.id, meetingRecord, null, {
       explainWithLlm: false
     });
     return persisted;
@@ -2437,4 +2438,16 @@ test("Santa Barbara's 'Approved and Referred' is an approval, not a referral", (
   assert.equal(outcomeHeadline("approved", "Approved and Referred | Pass"), "Approved");
   assert.equal(classifyDecisionOutcome("Referred to Committee"), "continued");
   assert.equal(classifyDecisionOutcome("Motion to approve and refer failed"), "rejected");
+});
+
+test("a Santa Clara County item is read from its own RESULT line, not its recommendation", () => {
+  const recommendation = "28. Approve Sixth Amendment to Agreement with the Foster and Adoptive Parent Association, that has been reviewed and approved by County Counsel as to form and legality.";
+  const approved = extractResultText(`${recommendation}\n28 RESULT: APPROVED [4 TO 0]\nMOVER: Sylvia Arenas, Vice President\nAYES: Arenas, Duong, Lee, Ellenberg`);
+  assert.match(String(approved), /^APPROVED \[4 TO 0\] MOVER/);
+  assert.equal(classifyDecisionOutcome(String(approved)), "approved");
+  const amended = extractResultText(`${recommendation}\n28 RESULT: APPROVED AS AMENDED [UNANIMOUS]\nMOVER: Otto Lee`);
+  assert.equal(classifyDecisionOutcome(String(amended)), "amended");
+  // Two votes that ended differently do not make one result.
+  const split = extractResultText("5. Elect officers.\n5 RESULT: APPROVED [4 TO 1]\nMOVER: A\n5 RESULT: APPROVED [5 TO 0]\nMOVER: B");
+  assert.match(String(split), /4 TO 1[\s\S]*5 TO 0/);
 });

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { withCorrectionLog } from "./support/correctionLog";
 import {
   appendSummaryCardsForMeeting,
   cardModelInputText,
@@ -484,7 +485,7 @@ test("removes an obsolete agenda placeholder when real agenda cards are appended
   };
 
   const persisted = await appendSummaryCardsForMeeting(
-    supabase as never,
+    withCorrectionLog(supabase) as never,
     "meeting-1",
     summaryWithStalePlaceholder,
     { response: "refreshed agenda" },
@@ -567,7 +568,7 @@ test("adopts a legacy exact-key card when appending a stable source item id", as
   };
 
   const persisted = await appendSummaryCardsForMeeting(
-    supabase as never,
+    withCorrectionLog(supabase) as never,
     "meeting-legacy",
     { ...summary(0), cards: [incomingCard] },
     { response: "new summary" },
@@ -655,7 +656,7 @@ test("updates changed content on a uniquely matched legacy card before marking t
   };
 
   const persisted = await appendSummaryCardsForMeeting(
-    supabase as never,
+    withCorrectionLog(supabase) as never,
     "meeting-legacy-change",
     { ...summary(0), cards: [incomingCard] },
     { response: "updated summary" },
@@ -723,7 +724,7 @@ test("never replaces a detailed card with an official-source fallback card", asy
   };
 
   await appendSummaryCardsForMeeting(
-    supabase as never,
+    withCorrectionLog(supabase) as never,
     "meeting-starved",
     { ...summary(0), cards: [fallbackCard] },
     { response: "fallback" },
@@ -788,7 +789,7 @@ test("does not treat a shared meeting source URL as legacy card identity", async
   };
 
   const persisted = await appendSummaryCardsForMeeting(
-    supabase as never,
+    withCorrectionLog(supabase) as never,
     "meeting-shared-source",
     { ...summary(0), cards: incomingCards },
     { response: "new cards" },
@@ -887,7 +888,7 @@ test("does not overwrite a modern card when a distinct source id has the same pu
   };
 
   const persisted = await appendSummaryCardsForMeeting(
-    supabase as never,
+    withCorrectionLog(supabase) as never,
     "meeting-modern-identities",
     { ...summary(0), cards: incomingCards },
     { response: "two official items" },
@@ -985,7 +986,7 @@ test("adopts an identified row when a regenerated card omits its source item id"
   ];
 
   const persisted = await appendSummaryCardsForMeeting(
-    appendClientForExisting([existing], updatedRows, insertedRows) as never,
+    withCorrectionLog(appendClientForExisting([existing], updatedRows, insertedRows)) as never,
     "meeting-regenerated-without-id",
     { ...summary(0), cards: incomingCards },
     { response: "regenerated" },
@@ -1035,7 +1036,7 @@ test("keeps an unidentified card from stealing a row another card in the batch c
   ];
 
   await appendSummaryCardsForMeeting(
-    appendClientForExisting([existing], updatedRows, insertedRows) as never,
+    withCorrectionLog(appendClientForExisting([existing], updatedRows, insertedRows)) as never,
     "meeting-contested-identity",
     { ...summary(0), cards: incomingCards },
     { response: "contested" },
@@ -1232,7 +1233,7 @@ test("adopts one collapsed legacy row without dropping a second distinct source 
   };
 
   const persisted = await appendSummaryCardsForMeeting(
-    supabase as never,
+    withCorrectionLog(supabase) as never,
     "meeting-collapsed-legacy-row",
     { ...summary(0), cards: incomingCards },
     { response: "two recovered official items" },
@@ -1447,7 +1448,7 @@ test("partial item regeneration preserves unchanged rows and prunes only outside
   // enforce the selected item boundary, independently of model compliance.
   const incoming = summary(2);
   incoming.translations = { es: { meeting: { title: "Should not overwrite", meetingType: "Should not overwrite" }, cards: [] } };
-  await appendSummaryCardsForMeeting(supabase as never, "meeting", incoming, { response: "model" }, {
+  await appendSummaryCardsForMeeting(withCorrectionLog(supabase) as never, "meeting", incoming, { response: "model" }, {
     authoritativeSourceItemIds: ["item-0", "item-1"],
     itemInputHashes: new Map([["item-1", "new-fingerprint"]]),
     itemFallbackAttempts: new Map([["item-1", 2]]),
@@ -1466,7 +1467,7 @@ test("partial item regeneration preserves unchanged rows and prunes only outside
 
   updated.length = 0;
   deleted.length = 0;
-  await appendSummaryCardsForMeeting(supabase as never, "meeting", incoming, null, {
+  await appendSummaryCardsForMeeting(withCorrectionLog(supabase) as never, "meeting", incoming, null, {
     authoritativeSourceItemIds: ["item-0", "item-1", "item-2"],
     itemInputHashes: new Map(), preserveMeetingTranslation: true,
     summarySourceHash: "another-document-only-hash"
