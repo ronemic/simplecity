@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { withCorrectionLog } from "./support/correctionLog";
 import { reconcileDecisionOutcomesForMeeting } from "@/lib/db/upsertDecisionOutcomes";
 import type { LlmReadyMeeting } from "@/lib/types";
 
@@ -108,7 +109,7 @@ function meetingWith(items: Array<[id: string, agendaNumber: string, action: str
 }
 
 const reconcile = (db: ReturnType<typeof database>, meeting: LlmReadyMeeting) =>
-  reconcileDecisionOutcomesForMeeting(db.client, "meeting-1", meeting);
+  reconcileDecisionOutcomesForMeeting(withCorrectionLog(db.client), "meeting-1", meeting);
 
 const original: Parameters<typeof meetingWith>[0] = [
   ["paving", "4.1", "APPROVED"], ["playground", "4.2", "APPROVED"], ["roof", "4.3", "APPROVED"]

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { withCorrectionLog } from "./support/correctionLog";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { extractDecisionOutcome, extractVoteDetail } from "../lib/outcomes/extractDecisionOutcome";
 import {
@@ -87,7 +88,7 @@ test("a stored summary quoting a misread vote is replaced once the vote is read 
         upsert: () => ({ select: async () => ({ data: [], error: { message: "stop here" } }) })
       })
     } as unknown as SupabaseClient;
-    await assert.rejects(reconcileDecisionOutcomesForMeeting(supabase, "meeting-1", meeting, null, {
+    await assert.rejects(reconcileDecisionOutcomesForMeeting(withCorrectionLog(supabase), "meeting-1", meeting, null, {
       onRows: (saved) => { rows = saved; }
     }));
     return rows[0];

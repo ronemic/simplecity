@@ -1,4 +1,10 @@
 import {
+  ACCURACY_CORRECTION_SUPERSEDED,
+  loadActiveCorrections,
+  supersededFields
+} from "@/lib/db/accuracyCorrections";
+import {
+  sameOfficialItemText,
   withAgendaItemInputHash,
   withFallbackSummaryAttempts,
   type ExistingItemInput
@@ -554,6 +560,15 @@ function summaryCardFingerprintInput(card: SimpleCityCard) {
 
 const MAX_CARD_MODEL_INPUT_CHARS = 20_000;
 
+function agendaItemOfCard(card: SimpleCityCard, items: readonly AgendaItem[] | undefined) {
+  if (!items?.length) return null;
+  return (
+    (card.sourceItemId
+      ? items.find((item) => item.externalId === card.sourceItemId)
+      : null) || findAgendaItemForCard(card.agendaItem, items as AgendaItem[]) || null
+  );
+}
+
 /**
  * Rebuilds the exact block the summary model received for this card. Batches are
  * formatted without a character budget, so formatting the matched item on its own
@@ -565,11 +580,7 @@ export function cardModelInputText(
   supported: boolean
 ) {
   if (!supported) return undefined;
-  if (!items?.length) return null;
-  const matched =
-    (card.sourceItemId
-      ? items.find((item) => item.externalId === card.sourceItemId)
-      : null) || findAgendaItemForCard(card.agendaItem, items as AgendaItem[]);
+  const matched = agendaItemOfCard(card, items);
   if (!matched) return null;
   return formatAgendaItemContexts([matched]).slice(0, MAX_CARD_MODEL_INPUT_CHARS) || null;
 }
@@ -639,6 +650,69 @@ function cardInsertRow(
       options.fallbackRejection
     )
   });
+}
+
+/** What a card says about its item, as opposed to how to take part in the meeting. */
+const ITEM_COPY_COLUMNS = [
+  "agenda_item",
+  "what_is_happening",
+  "why_it_matters",
+  "who_it_affects",
+  "status"
+] as const;
+const PARTICIPATION_COLUMNS = [
+  "comment_window_opens",
+  "comment_window_closes",
+  "how_to_act_attend",
+  "how_to_act_email",
+  "how_to_act_submit_comment"
+] as const;
+
+type CorrectedCard = {
+  id: string;
+  model_input_text: string | null;
+  fields: Set<string>;
+} & Record<(typeof ITEM_COPY_COLUMNS)[number] | (typeof PARTICIPATION_COLUMNS)[number], string | null>;
+
+async function loadCorrectedCards(supabase: SupabaseClient, ids: string[]) {
+  const corrections = await loadActiveCorrections(supabase, "summary_cards", ids);
+  const corrected = new Map<string, CorrectedCard>();
+  if (corrections.size === 0) return corrected;
+  const modelInputAvailable = await supportsModelInputText(supabase);
+  const columns = ["id", ...ITEM_COPY_COLUMNS, ...PARTICIPATION_COLUMNS];
+  for (const batch of chunks([...corrections.keys()], 100)) {
+    const { data, error } = await supabase
+      .from("summary_cards")
+      .select([...columns, ...(modelInputAvailable ? ["model_input_text"] : [])].join(","))
+      .in("id", batch);
+    if (error) throw new Error(`Failed to read corrected cards: ${error.message}`);
+    for (const card of (data || []) as unknown as CorrectedCard[]) {
+      corrected.set(card.id, { ...card, fields: corrections.get(card.id)! });
+    }
+  }
+  return corrected;
+}
+
+/**
+ * The columns a rewrite must leave alone on a corrected card, or null when its
+ * official text changed (or was never saved, so nothing shows it is the same).
+ * The item's copy is kept whole, because a corrected title beside a newly worded
+ * summary can contradict it. The meeting's date, room and comment rules can
+ * change without the item changing, so those are kept only if corrected.
+ */
+export function columnsHeldByCorrection(
+  corrected: Pick<CorrectedCard, "model_input_text" | "why_it_matters" | "fields">,
+  newText: string | null | undefined,
+  item: AgendaItem | null
+) {
+  const savedText = corrected.model_input_text;
+  // A placeholder with a corrected status still needs its real summary.
+  if (!savedText || !item || officialSourceFallbackReason(corrected.why_it_matters)) return null;
+  if (savedText !== newText && !sameOfficialItemText(item, savedText)) return null;
+  return [
+    ...ITEM_COPY_COLUMNS,
+    ...PARTICIPATION_COLUMNS.filter((column) => corrected.fields.has(column))
+  ];
 }
 
 async function insertSummaryCardRowsInBatches(
@@ -1709,6 +1783,11 @@ export async function appendSummaryCardsForMeeting(
     return [];
   }
 
+  const correctedCards = await loadCorrectedCards(
+    supabase,
+    retainedExistingCards.map((card) => card.id)
+  );
+  const keptCorrections = new Set<number>();
   const updatedCards: InsertedCardIdentity[] = [];
   const cardsToInsert: CardWithSummaryIndex[] = [];
   const claimedExistingIds = new Set<string>();
@@ -1762,6 +1841,32 @@ export async function appendSummaryCardsForMeeting(
       }
     );
     rawPayloadAssigned = true;
+    const corrected = correctedCards.get(existing.id);
+    const heldColumns = corrected && columnsHeldByCorrection(
+      corrected,
+      cardModelInputText(entry.card, options.agendaItems, modelInputAvailable),
+      agendaItemOfCard(entry.card, options.agendaItems)
+    );
+    if (corrected && heldColumns) {
+      for (const column of heldColumns) Object.assign(row, { [column]: corrected[column] });
+      // The kept copy was good enough to publish before this run.
+      row.is_published = existing.is_published ?? true;
+      keptCorrections.add(entry.summaryIndex);
+    } else if (corrected) {
+      const superseded = supersededFields(corrected.fields, corrected, row);
+      // Logged first, like the correction itself: no corrected text may
+      // disappear without a record that it should be checked again.
+      if (superseded) {
+        await writeAuditLog(supabase, {
+          adminEmail: "system:pipeline",
+          action: ACCURACY_CORRECTION_SUPERSEDED,
+          entityType: "summary_cards",
+          entityId: existing.id,
+          jurisdictionSlug: options.jurisdiction?.slug,
+          ...superseded
+        });
+      }
+    }
     const { data, error } = await supabase
       .from("summary_cards")
       .update(row)
@@ -1814,10 +1919,12 @@ export async function appendSummaryCardsForMeeting(
   if (!options.preserveMeetingTranslation) {
     await writeSpanishMeetingTranslation(supabase, meetingId, summary, rawLlmJson);
   }
+  // A new Spanish text translates the new English, not the corrected English that
+  // was kept. The daily translation job redoes any that no longer match.
   await writeSpanishCardTranslations(
     supabase,
     persistedCards,
-    cardsToPersist,
+    cardsToPersist.filter(({ summaryIndex }) => !keptCorrections.has(summaryIndex)),
     summary,
     rawLlmJson
   );

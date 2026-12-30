@@ -144,6 +144,19 @@ export function agendaItemWithoutPostedResult(item: AgendaItem): AgendaItem | nu
 }
 
 /**
+ * Whether an item still says what it said in the text saved with its card,
+ * leaving out what a portal adds after the meeting.
+ */
+export function sameOfficialItemText(item: AgendaItem, savedText: string) {
+  const comparable = (text: string) =>
+    modelInputWithoutFileStatus(text, item).replace(TRAILING_LINK_COLUMNS, "$1").replace(VIDEO_POSITION, "");
+  return [item, agendaItemWithoutPostedResult(item)].some(
+    (candidate) => candidate &&
+      comparable(formatAgendaItemContexts([candidate])) === comparable(savedText)
+  );
+}
+
+/**
  * Whether all that changed since the card was written is what a portal adds after
  * the meeting: the result, links to its details and video, and where the file went
  * next.
@@ -161,12 +174,7 @@ function onlyPostMeetingDetailsChanged(
   // the rest of the request is still the same.
   const savedText = card.model_input_text;
   if (!savedText || savedHash !== itemTextInputHash(meeting, savedText)) return false;
-  const comparable = (text: string) =>
-    modelInputWithoutFileStatus(text, item).replace(TRAILING_LINK_COLUMNS, "$1").replace(VIDEO_POSITION, "");
-  return [item, beforeResult].some(
-    (candidate) => candidate &&
-      comparable(formatAgendaItemContexts([candidate])) === comparable(savedText)
-  );
+  return sameOfficialItemText(item, savedText);
 }
 
 /**
