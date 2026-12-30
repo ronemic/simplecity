@@ -383,16 +383,23 @@ export function extractAgendaItemsFromText(meeting: PrimeGovMeeting, text: strin
       const restartsInsideRecommendation =
         /\brecommend(?:ation|ed action)?\b|\bresolution:/i.test(previousBlock) &&
         !/(?:^|\n|\s)[A-Z]\s*[.)]\s+[A-Z][A-Z &/-]{3,}(?:\n|\s|$)/.test(previousBlock);
+      // The steps are the recommendation. Without them, "1. By motion, rescind ...
+      // Item 4.1 ... appointing" reached the summary as "4.1 ... appointing".
+      const appendSkipped = () => {
+        acceptedMatches.at(-1)!.rawBlock += ` ${agendaNumber}. ${match[2]}`;
+      };
       if (
         !isHeading &&
         wholeNumber === 1 &&
         lastWholeNumber >= 1 &&
         restartsInsideRecommendation
       ) {
+        appendSkipped();
         subListNext = 2;
         continue;
       }
       if (!isHeading && subListNext !== null && wholeNumber === subListNext) {
+        appendSkipped();
         subListNext += 1;
         continue;
       }
