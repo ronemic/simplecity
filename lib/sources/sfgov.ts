@@ -109,6 +109,10 @@ function describeUnreadablePage(response: Response, html: string) {
   ].filter(Boolean).join("; ");
 }
 
+class SfgovHttpError extends Error {
+  constructor(readonly status: number) { super(`HTTP ${status}`); }
+}
+
 async function fetchSfgovPageProps(path: string, dependencies: SfgovDependencies) {
   const fetchImpl = dependencies.fetchImpl || fetch;
   const url = new URL(path, SFGOV_ORIGIN).toString();
@@ -128,7 +132,7 @@ async function fetchSfgovPageProps(path: string, dependencies: SfgovDependencies
       if (!response.ok) {
         // A refusal is an answer, not an outage: never retry around it.
         retryable = response.status >= 500;
-        throw new Error(`HTTP ${response.status}`);
+        throw new SfgovHttpError(response.status);
       }
       const html = await response.text();
       try {
@@ -139,7 +143,7 @@ async function fetchSfgovPageProps(path: string, dependencies: SfgovDependencies
       }
     } catch (error) {
       if (!retryable || attempt >= SFGOV_REQUEST_ATTEMPTS) {
-        throw new Error(`Could not read ${url}: ${error instanceof Error ? error.message : String(error)}`);
+        throw new Error(`Could not read ${url}: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
       }
     }
   }
@@ -293,7 +297,20 @@ export async function listSfgovMeetingEvents(options: SfgovOptions) {
   for (const list of ["upcoming", "past"] as const) {
     for (let page = 1; page <= SFGOV_MAX_LIST_PAGES; page += 1) {
       if (options.shouldStop?.()) throw new Error("the pipeline deadline is near");
-      const props = await fetchSfgovPageProps(`${SFGOV_EVENTS_PATH}/${list}?page=${page}`, options);
+      let props: Record<string, unknown>;
+      try {
+        props = await fetchSfgovPageProps(`${SFGOV_EVENTS_PATH}/${list}?page=${page}`, options);
+      } catch (error) {
+        // The archive can end with a 404 despite advertising more results.
+        // Only accept this after a readable first page; refusals and outages
+        // still propagate so incomplete ingestion cannot look successful.
+        if (page > 1 && error instanceof Error &&
+            error.cause instanceof SfgovHttpError && error.cause.status === 404) {
+          options.log?.(`sf.gov ${list} archive ended at page ${page} (HTTP 404).`);
+          break;
+        }
+        throw error;
+      }
       // Past the last page sf.gov omits the list; on page 1 that means the page changed.
       if (page === 1 && !Array.isArray(props.events)) throw new Error(`sf.gov ${list} meetings page had no meeting list.`);
       const pageEvents = (props.events || []) as SfgovEvent[];

@@ -106,3 +106,22 @@ test("alternate-route recovery is restricted to the official HTTPS document API"
     assert.equal(attempts, 4);
   }
 });
+
+
+test("access failures report useful markers without exposing response secrets", async () => {
+  await assert.rejects(fetchGuadalupeDocumentPage(url, {
+    retryDelayMs: 0,
+    fetchImpl: async () => new Response(
+      '<title>Access Denied</title><p>Wordfence blocked this request</p><script>secret-token-value</script>',
+      { status: 403, headers: { "content-type": "text/html", server: "example-firewall", "set-cookie": "private-cookie" } }
+    )
+  }), (error: unknown) => {
+    assert.ok(error instanceof Error);
+    assert.match(error.message, /HTTP 403/);
+    assert.match(error.message, /content-type: text\/html/);
+    assert.match(error.message, /server: example-firewall/);
+    assert.match(error.message, /response markers: wordfence, access denied/);
+    assert.doesNotMatch(error.message, /secret-token-value|private-cookie/);
+    return true;
+  });
+});

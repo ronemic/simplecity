@@ -16,6 +16,7 @@ import {
   applySfgovMinutesActions,
   enrichSfgovAgendaItems,
   foldRecessedSessions,
+  listSfgovMeetingEvents,
   pairSanFranciscoMeetings,
   parseSanFranciscoAgendaItems,
   parseSanFranciscoMinutesActions,
@@ -812,4 +813,29 @@ test("embedded meeting data accepts normal HTML attribute ordering and quoting",
     assert.deepEqual(parseSfgovPageProps(`<script ${attributes}>${json}</script>`), props);
   }
   assert.throws(() => parseSfgovPageProps(`<script data-id="__NEXT_DATA__">${json}</script>`));
+});
+
+
+test("sf.gov archive pagination retains read meetings when a later page is 404", async () => {
+  const listed = event(123, "Rules Committee", "2026-12-14", "10:00:00");
+  const requested: string[] = [];
+  const result = await listSfgovMeetingEvents({ jurisdiction, now: NOW, fetchImpl: async (input) => {
+    const url = new URL(String(input));
+    requested.push(url.pathname + url.search);
+    if (url.pathname.endsWith("/upcoming")) return new Response(pageHtml({ events: [], total: 0 }));
+    if (url.searchParams.get("page") === "1") return new Response(pageHtml({ events: [listed], total: 100 }));
+    return new Response("Not found", { status: 404 });
+  } });
+  assert.deepEqual(result, [listed]);
+  assert.equal(requested.length, 3);
+});
+
+test("sf.gov missing first pages, access denials and outages remain failures", async () => {
+  for (const [status, onFirstPage] of [[404, true], [403, false], [500, false]] as const) {
+    await assert.rejects(listSfgovMeetingEvents({ jurisdiction, now: NOW, fetchImpl: async (input) => {
+      const url = new URL(String(input));
+      if (onFirstPage || url.searchParams.get("page") !== "1") return new Response("Unavailable", { status });
+      return new Response(pageHtml({ events: [event(123, "Rules Committee", "2026-12-14", "10:00:00")], total: 100 }));
+    } }), new RegExp(`HTTP ${status}`));
+  }
 });

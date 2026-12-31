@@ -473,6 +473,38 @@ async function fetchWithRetry(url: string, timeoutMs: number) {
   throw new Error(`Guadalupe official source failed: ${url}`, { cause: failure });
 }
 
+/** Bounded, allowlisted diagnostics; never log cookies or the full block page. */
+async function describeGuadalupeRefusal(response: Response) {
+  const details = ["content-type", "server", "cf-ray", "retry-after"]
+    .flatMap((name) => {
+      const value = response.headers.get(name);
+      return value ? [`${name}: ${value.replace(/[\r\n]/g, " ").slice(0, 120)}`] : [];
+    });
+  const reader = response.body?.getReader();
+  if (reader) {
+    let text = "";
+    try {
+      const decoder = new TextDecoder();
+      let remaining = 2048;
+      while (remaining > 0) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        text += decoder.decode(value.subarray(0, remaining), { stream: true });
+        remaining -= value.byteLength;
+      }
+      // Report only known signatures, not arbitrary text or reflected values.
+      const signatures = ["cloudflare", "wordfence", "sucuri", "access denied", "forbidden", "captcha"];
+      const found = signatures.filter((marker) => text.toLowerCase().includes(marker));
+      if (found.length) details.push(`response markers: ${found.join(", ")}`);
+    } catch {
+      details.push("response body unreadable");
+    } finally {
+      await reader.cancel().catch(() => undefined);
+    }
+  }
+  return details.length ? ` (${details.join("; ")})` : "";
+}
+
 export async function fetchGuadalupeDocumentPage(url: string, options: {
   fetchImpl?: typeof fetch;
   log?: (message: string) => void;
@@ -487,8 +519,8 @@ export async function fetchGuadalupeDocumentPage(url: string, options: {
       headers: { Accept: "application/json" }
     });
     if (!response.ok) {
-      await response.body?.cancel();
-      throw new Error(`Guadalupe document API returned HTTP ${response.status}: ${target}`);
+      const diagnostic = await describeGuadalupeRefusal(response);
+      throw new Error(`Guadalupe document API returned HTTP ${response.status}: ${target}${diagnostic}`);
     }
     let batch: unknown;
     try {
