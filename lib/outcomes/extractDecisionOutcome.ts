@@ -17,6 +17,7 @@ import {
 import { civicCalendarDay, parseMeetingDate } from "@/lib/utils/date";
 import { KNOWN_JURISDICTION_SLUGS } from "@/lib/config/jurisdictions";
 import { redwoodCityMinutesResult } from "@/lib/outcomes/redwoodCityMinutes";
+import { sanMateoCountyMinutesResult } from "@/lib/outcomes/sanMateoCountyMinutes";
 import { resultsComeOnlyFromOwnItem, uniqueSourceItemIds } from "@/lib/utils/sourceItemIdentity";
 import { parseMinutesOutline, type MinutesOutlineEntry } from "@/lib/outcomes/minutesOutline";
 import { minutesRecordedDay } from "@/lib/outcomes/minutesRecordedDay";
@@ -1241,15 +1242,23 @@ function comparableAgendaNumber(value?: string | null) {
   return String(value || "").toLowerCase().replace(/[^a-z0-9]/g, "") || null;
 }
 
-function redwoodCityResultForCard(
+/** Places whose minutes have their own strict reader, tried before the general one. */
+const OWN_ITEM_MINUTES_READERS: Record<string, typeof sanMateoCountyMinutesResult> = {
+  "redwood-city": redwoodCityMinutesResult,
+  "san-mateo-county": sanMateoCountyMinutesResult
+};
+
+function ownItemMinutesResultForCard(
   card: Pick<SummaryCardRow, "source_item_id">,
   meeting: LlmReadyMeeting
 ) {
+  const readResult = OWN_ITEM_MINUTES_READERS[String(meeting.jurisdictionSlug || "")];
+  if (!readResult) return null;
   const sourceItemId = String(card.source_item_id || "").trim();
   if (!sourceItemId || !uniqueSourceItemIds(meeting.items || []).has(sourceItemId)) return null;
   const own = (meeting.items || []).find((item) => item.externalId === sourceItemId)!;
   for (const document of minutesDocuments(meeting)) {
-    const recorded = redwoodCityMinutesResult(own, document.extractedText || "");
+    const recorded = readResult(own, document.extractedText || "");
     if (!recorded) continue;
     const item: AgendaItem = {
       ...own,
@@ -1274,10 +1283,8 @@ function minutesResultForCard(
 ) {
   const title = String(card.agenda_item || "").trim();
   if (!title) return null;
-  if (meeting.jurisdictionSlug === "redwood-city") {
-    const recorded = redwoodCityResultForCard(card, meeting);
-    if (recorded) return recorded;
-  }
+  const recorded = ownItemMinutesResultForCard(card, meeting);
+  if (recorded) return recorded;
   const inventory = extractMeetingOutcomeItems(meeting);
   const sourceItemId = String(card.source_item_id || "").trim();
   if (sourceItemId && uniqueSourceItemIds(inventory.items).has(sourceItemId)) {
