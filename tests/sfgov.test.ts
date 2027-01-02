@@ -121,7 +121,7 @@ test("an unreadable page's error says what sf.gov sent", async () => {
     "<html><head><title>Checking</title><script>var secretScript = 1;</script></head><body>Verify you are not a robot.</body></html>",
     { status: 202, headers: { "content-type": "text/html", "x-amzn-waf-action": "challenge", "set-cookie": "session=abc" } }
   ));
-  assert.match(challenge, /did not contain its meeting data\. Received HTTP 202; content-type: text\/html; x-amzn-waf-action: challenge; \d+ bytes; page text: "Checking Verify you are not a robot\."\.$/);
+  assert.match(challenge, /requires bot verification; approved automated access is needed\. Received HTTP 202; content-type: text\/html; x-amzn-waf-action: challenge; \d+ bytes; page text: "Checking Verify you are not a robot\."\.$/);
   assert.doesNotMatch(challenge, /secretScript|session=abc/);
 
   assert.match(await failure(() => new Response("", { status: 202 })), /Received HTTP 202; .*0 bytes; no page text\.$/);
@@ -837,5 +837,19 @@ test("sf.gov missing first pages, access denials and outages remain failures", a
       if (onFirstPage || url.searchParams.get("page") !== "1") return new Response("Unavailable", { status });
       return new Response(pageHtml({ events: [event(123, "Rules Committee", "2026-12-14", "10:00:00")], total: 100 }));
     } }), new RegExp(`HTTP ${status}`));
+  }
+});
+
+
+test("explicit sf.gov bot challenges stop after one request and remain source failures", async () => {
+  for (const action of ["challenge", "captcha"]) {
+    let requests = 0;
+    await assert.rejects(listSfgovMeetingEvents({ jurisdiction, now: NOW, fetchImpl: async () => {
+      requests++;
+      return new Response("<p>Verify you are not a robot</p>", {
+        status: 202, headers: { "x-amzn-waf-action": action }
+      });
+    } }), /requires bot verification; approved automated access is needed/);
+    assert.equal(requests, 1);
   }
 });

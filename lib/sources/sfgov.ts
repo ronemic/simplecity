@@ -129,6 +129,14 @@ async function fetchSfgovPageProps(path: string, dependencies: SfgovDependencies
         retryable = false;
         throw new Error(`redirected to ${response.url}`);
       }
+      const accessAction = response.headers.get("x-amzn-waf-action")?.toLowerCase();
+      if (accessAction === "challenge" || accessAction === "captcha") {
+        retryable = false;
+        const html = await response.text();
+        throw new Error(
+          `sf.gov requires bot verification; approved automated access is needed. Received ${describeUnreadablePage(response, html)}.`
+        );
+      }
       if (!response.ok) {
         // A refusal is an answer, not an outage: never retry around it.
         retryable = response.status >= 500;
