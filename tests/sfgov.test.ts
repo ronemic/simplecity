@@ -573,6 +573,25 @@ test("sf.gov minutes fill Legistar items by file number and keep recorded result
 
 const LEGISTAR_MINUTES_URL = "https://sfgov.legistar.com/View.ashx?M=M&ID=7";
 
+// Legistar's row and the minutes for file 261167, December 2, 2026, shortened.
+test("minutes fill a hearing whose Legistar result is only the Action details link", () => {
+  const meeting = { ...legistarMeetingWithAgenda(), id: "legistar:7", dateText: "12/2/2026" } as LlmReadyMeeting;
+  Object.assign(meeting.items![0], { fileNumber: "261167", action: "HEARD AND FILED", result: "Action details" });
+  meeting.documents.push({
+    ...sfgovMinutes(`261167
+Hearing to consider the release of reserved funds to the Department of Elections
+Chair Dorsey moved to release reserved funds to the Department of Elections in the amount
+of $145,000 and that this Hearing be HEARD AND FILED. The motion carried by the
+following vote:`),
+    url: LEGISTAR_MINUTES_URL
+  });
+  applySfgovMinutesActions(meeting);
+  const outcome = extractDecisionOutcome({
+    id: "card", source_item_id: "legistar-item-1", agenda_item: "Release Elections reserve funds", source_url: null
+  } as unknown as Parameters<typeof extractDecisionOutcome>[0], meeting);
+  assert.equal(outcome?.headline, "Heard and filed");
+});
+
 test("minutes hosted on Legistar fill its unrecorded items by file number only", () => {
   const meeting = { ...legistarMeetingWithAgenda(), id: "legistar:7" } as LlmReadyMeeting;
   Object.assign(meeting.items![1], { action: "TABLED", result: "Pass" });

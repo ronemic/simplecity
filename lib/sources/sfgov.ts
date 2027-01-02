@@ -710,9 +710,12 @@ export function parseSanFranciscoMinutesActions(text: string) {
   return actions;
 }
 
-/** Legistar shows "Not available" for an item whose action it has not recorded. */
+/**
+ * Legistar shows "Not available" for an item whose action it has not recorded. When
+ * it leaves only the result blank, the scraper reads the link "Action details" there.
+ */
 function hasRecordedResult(item: AgendaItem) {
-  return Boolean(item.result) && !/^not available$/i.test(item.result!);
+  return Boolean(item.result) && !/^(?:not available|action details)$/i.test(item.result!);
 }
 
 /**
